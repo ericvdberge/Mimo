@@ -1,0 +1,109 @@
+import { createDemoArtifact, FAILING_TESTS } from '~/data/demo-artifacts'
+import type { ArtifactType } from '~/types/artifact'
+import type { CompanionBackend, CompanionEvent } from './types'
+
+/** Resolves after `ms`, or rejects as soon as the signal aborts. */
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason)
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', stop, { once: true })
+    function done() { signal.removeEventListener('abort', stop); resolve() }
+    function stop() { clearTimeout(timer); reject(signal.reason) }
+  })
+}
+
+type Scenario = ArtifactType | 'failure'
+
+/** First match wins, so the more specific words come first. */
+const INTENTS: [RegExp, Scenario][] = [
+  [/\b(fail\w*|error\w*|broke\w*|break\w*|bugs?|wrong|crash\w*)\b/i, 'failure'],
+  [/\b(diffs?|code|chang\w*|commits?|patch|git)\b/i, 'git-diff'],
+  [/\b(tests?|specs?|pass\w*|ci|coverage)\b/i, 'test-results'],
+  [/\b(screenshots?|pictures?|images?|photos?|looks?|design)\b/i, 'screenshot'],
+  [/\b(previews?|live|try|open|run)\b/i, 'live-preview'],
+  [/\b(activity|status|progress|updates?|so far|today)\b/i, 'activity'],
+  [/\b(videos?|watch|walk\w*|record\w*|demo|flow|feels?|show)\b/i, 'video'],
+]
+
+const SCRIPT: Record<Scenario, { steps: string[]; line: string }> = {
+  'video': {
+    steps: ['Opening the watering flow', 'Recording a run-through'],
+    line: 'I filmed the new watering flow. Have a look.',
+  },
+  'git-diff': {
+    steps: ['Reading WateringSheet.vue', 'Tidying up the pour logic'],
+    line: 'Three small files changed. Here’s the diff.',
+  },
+  'screenshot': {
+    steps: ['Starting the app', 'Finding a good angle'],
+    line: 'This is how the plant shelf looks now.',
+  },
+  'test-results': {
+    steps: ['Running the watering tests', 'Checking the reminders'],
+    line: 'All green. I skipped one that needs a real device.',
+  },
+  'live-preview': {
+    steps: ['Building the preview', 'Warming it up'],
+    line: 'It’s running. Go on, water something.',
+  },
+  'activity': {
+    steps: ['Going back over my notes'],
+    line: 'Here’s what I’ve done so far.',
+  },
+  'failure': {
+    steps: ['Running the watering tests', 'Hmm, looking closer'],
+    line: 'One test broke. The can keeps pouring after you let go.',
+  },
+}
+
+/** What Mimo says when handing over a sample. */
+export const demoLine = (type: ArtifactType) => SCRIPT[type].line
+
+const ROTATION: ArtifactType[] = ['video', 'git-diff', 'screenshot', 'test-results', 'live-preview', 'activity']
+
+const TRANSCRIPT = 'Show me how the new watering flow feels'
+
+/** Plays back scripted answers. Nothing leaves the browser and no model is involved. */
+export function createMockCompanion(): CompanionBackend {
+  let turn = 0
+
+  async function* respond(request: { text: string }, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
+    const scenario = INTENTS.find(([pattern]) => pattern.test(request.text))?.[1] ?? ROTATION[turn++ % ROTATION.length]!
+    const { steps, line } = SCRIPT[scenario]
+
+    yield { type: 'state', state: 'THINKING' }
+    yield { type: 'activity', text: 'Let me think' }
+    await pause(2100, signal)
+
+    yield { type: 'state', state: 'WORKING' }
+    for (const step of steps) {
+      yield { type: 'activity', text: step }
+      await pause(1500, signal)
+    }
+
+    yield { type: 'say', text: line }
+    if (scenario === 'failure') {
+      yield { type: 'present', artifact: createDemoArtifact('test-results', FAILING_TESTS) }
+      yield { type: 'state', state: 'ERROR' }
+      return
+    }
+    yield { type: 'present', artifact: createDemoArtifact(scenario) }
+    if (scenario === 'test-results') {
+      await pause(500, signal)
+      yield { type: 'state', state: 'SUCCESS' }
+    }
+  }
+
+  async function* listen(signal: AbortSignal): AsyncGenerator<string> {
+    await pause(900, signal)
+    const words = TRANSCRIPT.split(' ')
+    for (let i = 1; i <= words.length; i++) {
+      yield words.slice(0, i).join(' ')
+      await pause(190 + (i % 3) * 80, signal)
+    }
+    await pause(600, signal)
+  }
+
+  return { respond, listen }
+}

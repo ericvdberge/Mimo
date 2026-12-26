@@ -1,0 +1,234 @@
+import type { Artifact, ArtifactType, TestCase, TestResultsData } from '~/types/artifact'
+
+/**
+ * Sample content for the demo. It all belongs to one imaginary project, Moss, a
+ * plant-care journal, so the pieces make sense next to each other.
+ */
+
+const PATCH = `diff --git a/components/WateringSheet.vue b/components/WateringSheet.vue
+index 4b1f0c2..9e7da31 100644
+--- a/components/WateringSheet.vue
++++ b/components/WateringSheet.vue
+@@ -8,21 +8,33 @@ const props = defineProps<{ plant: Plant }>()
+ const emit = defineEmits<{ watered: [amount: number] }>()
+ 
+ const journal = useJournal()
+-const amount = ref(0)
+-const isPouring = ref(false)
++const { amount, isPouring, start, stop } = usePour({
++  target: () => props.plant.thirst,
++  rate: 0.42,
++})
+ 
+-function pour() {
+-  isPouring.value = true
+-  amount.value = props.plant.thirst
+-  save()
++// Letting go is what finishes a pour, so nobody overwaters by accident.
++async function release() {
++  stop()
++  if (amount.value < MIN_POUR) return
++  await journal.add(props.plant.id, amount.value)
++  emit('watered', amount.value)
+ }
+ 
+-async function save() {
+-  await journal.add(props.plant.id, amount.value)
+-  emit('watered', amount.value)
+-}
++const label = computed(() =>
++  isPouring.value ? 'Let go when it looks right' : 'Hold to water',
++)
+ </script>
+ 
+ <template>
+-  <button class="pour" @click="pour">Water</button>
++  <button
++    class="pour"
++    :aria-label="label"
++    @pointerdown="start"
++    @pointerup="release"
++    @pointercancel="stop"
++  >
++    <WaterLevel :value="amount" :goal="plant.thirst" />
++    {{ label }}
++  </button>
+ </template>
+diff --git a/composables/usePour.ts b/composables/usePour.ts
+new file mode 100644
+index 0000000..c03ab57
+--- /dev/null
++++ b/composables/usePour.ts
+@@ -0,0 +1,24 @@
++interface PourOptions {
++  target: () => number
++  /** Litres per second while the button is held. */
++  rate: number
++}
++
++export function usePour({ target, rate }: PourOptions) {
++  const amount = ref(0)
++  const isPouring = ref(false)
++
++  const { pause, resume } = useRafFn(({ delta }) => {
++    const next = amount.value + (rate * delta) / 1000
++    amount.value = Math.min(next, target() * 1.2)
++  }, { immediate: false })
++
++  function start() {
++    amount.value = 0
++    isPouring.value = true
++    resume()
++  }
++
++  function stop() { isPouring.value = false; pause() }
++  return { amount, isPouring, start, stop }
++}
+diff --git a/tests/watering.spec.ts b/tests/watering.spec.ts
+index 71d02ae..f5be840 100644
+--- a/tests/watering.spec.ts
++++ b/tests/watering.spec.ts
+@@ -14,6 +14,12 @@ describe('watering', () => {
+   it('records the amount in the journal', async () => {
+     const sheet = await mountSheet({ thirst: 0.3 })
+-    await sheet.get('.pour').trigger('click')
++    await holdFor(sheet.get('.pour'), 700)
+     expect(journal.last()?.amount).toBeCloseTo(0.3, 1)
+   })
++
++  it('ignores an accidental tap', async () => {
++    const sheet = await mountSheet({ thirst: 0.3 })
++    await holdFor(sheet.get('.pour'), 40)
++    expect(journal.last()).toBeUndefined()
++  })
+ })
+`
+
+const pass = (name: string, ms: number): TestCase => ({ name, status: 'passed', ms })
+
+const PASSING_TESTS: TestResultsData = {
+  command: 'vitest run',
+  suites: [
+    {
+      file: 'tests/watering.spec.ts',
+      cases: [
+        pass('pours while the button is held', 212),
+        pass('stops the moment you let go', 184),
+        pass('records the amount in the journal', 96),
+        pass('ignores an accidental tap', 41),
+        pass('never pours past 120% of the goal', 238),
+      ],
+    },
+    {
+      file: 'tests/reminders.spec.ts',
+      cases: [
+        pass('moves the reminder after watering', 63),
+        pass('skips plants that are still damp', 38),
+        { name: 'vibrates when the goal is reached', status: 'skipped', ms: 0 },
+      ],
+    },
+    {
+      file: 'tests/shelf.spec.ts',
+      cases: [
+        pass('sorts the thirstiest plant first', 27),
+        pass('keeps its order while you are pouring', 74),
+        pass('shows an empty shelf kindly', 19),
+      ],
+    },
+  ],
+}
+
+export const FAILING_TESTS: TestResultsData = {
+  ...PASSING_TESTS,
+  suites: PASSING_TESTS.suites.map((suite, i) => i !== 0
+    ? suite
+    : {
+        ...suite,
+        cases: suite.cases.map(test => test.name !== 'stops the moment you let go'
+          ? test
+          : {
+              name: test.name,
+              status: 'failed' as const,
+              ms: 1204,
+              error: 'AssertionError: expected 0.41 to be close to 0.28\n  at tests/watering.spec.ts:31:26\n\nstop() never ran: pointerup fired outside the button.',
+            }),
+      }),
+}
+
+const LIBRARY: { [T in ArtifactType]: Omit<Extract<Artifact, { type: T }>, 'id'> } = {
+  'video': {
+    type: 'video',
+    title: 'Watering flow',
+    detail: 'Moss',
+    isDemo: true,
+    data: {
+      sources: [
+        { src: '/demo/watering-flow.mp4', type: 'video/mp4' },
+        { src: '/demo/watering-flow.webm', type: 'video/webm' },
+      ],
+      poster: '/demo/watering-flow.webp',
+      chapters: [
+        { at: 0, label: 'Three thirsty plants' },
+        { at: 1.6, label: 'Hold to water' },
+        { at: 5.1, label: 'A tap does nothing' },
+        { at: 10.3, label: 'All watered' },
+      ],
+    },
+  },
+  'git-diff': {
+    type: 'git-diff',
+    title: 'Hold to water',
+    detail: 'feat/hold-to-water',
+    isDemo: true,
+    data: { branch: 'feat/hold-to-water', message: 'Hold to water', patch: PATCH },
+  },
+  'screenshot': {
+    type: 'screenshot',
+    title: 'Plant shelf',
+    detail: 'Moss, desktop',
+    isDemo: true,
+    data: {
+      src: '/demo/plant-shelf.webp',
+      alt: 'The Moss plant shelf with three plant cards. The fern is the thirstiest and comes first.',
+      width: 1920,
+      height: 1200,
+    },
+  },
+  'test-results': {
+    type: 'test-results',
+    title: 'Test run',
+    detail: 'vitest run',
+    isDemo: true,
+    data: PASSING_TESTS,
+  },
+  'live-preview': {
+    type: 'live-preview',
+    title: 'Live preview',
+    detail: 'Moss',
+    isDemo: true,
+    data: { src: '/demo/moss/index.html', label: 'moss.local' },
+  },
+  'activity': {
+    type: 'activity',
+    title: 'What I’ve been doing',
+    isDemo: true,
+    data: {
+      steps: [
+        { label: 'Read the watering sheet', detail: 'components/WateringSheet.vue', status: 'done', time: '10:02' },
+        { label: 'Moved pouring into its own composable', detail: 'composables/usePour.ts', status: 'done', time: '10:09' },
+        { label: 'Swapped tap for press and hold', status: 'done', time: '10:14' },
+        { label: 'Checking it on a small screen', status: 'active' },
+        { label: 'Write the release note', status: 'queued' },
+      ],
+    },
+  },
+}
+
+let serial = 0
+
+/** A fresh copy each time, so several of the same kind can be on stage together. */
+export function createDemoArtifact(type: ArtifactType, data?: TestResultsData): Artifact {
+  const artifact = { id: `demo-${type}-${++serial}`, ...LIBRARY[type] } as Artifact
+  if (data && artifact.type === 'test-results') return { ...artifact, data }
+  return artifact
+}
