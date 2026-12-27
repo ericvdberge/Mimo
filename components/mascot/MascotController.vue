@@ -77,7 +77,7 @@ onMounted(() => { mounted.value = true })
     class="scene pointer-events-none absolute inset-0 z-20 transition-opacity duration-1000"
     :class="mascot.ready ? 'opacity-100' : 'opacity-0'"
     role="img"
-    aria-label="Mimo, a small white hooded character"
+    aria-label="Mimo, a small robot made from an old chest of drawers, on one wheel"
   >
     <LazyScene v-if="mounted && !mascot.unavailable" @view="onView" @failed="mascot.unavailable = true" />
   </div>

@@ -1,6 +1,6 @@
 # Mimo
 
-**atelier** is a workspace with a companion in it. Mimo, a small 3D character, listens, thinks, works, and then hands you what it made: a video, a diff, a screenshot, a test run. What it hands you are real, interactive panels.
+**atelier** is a workspace with a companion in it. Mimo is a small robot made from an old chest of drawers, on one wheel. It listens, thinks, works, and then takes what it made out of a drawer and hands it to you: a video, a diff, a screenshot, a test run. What it hands you are real, interactive panels.
 
 Out of the box it runs on sample data. Connect Claude and it works on a real project, and with the voice installed you can simply talk to it.
 
@@ -33,7 +33,7 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
 - Press the microphone for a simulated transcript, or to really talk if the voice is installed. Stop talking and it sends itself. Press it while Mimo speaks to interrupt.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
 - Drag a panel by its title bar, or focus the title bar and use the arrow keys. Double-click it to expand.
-- Put a panel away and it goes into Mimo's pocket, bottom left. Take it out again from there.
+- Put a panel away and it goes back into its drawer. **Drawers**, bottom left, lists what is in there and takes it out again. Pictures and films live in the top one, changes and tests in the middle, the running app and the notes at the bottom.
 - Tap Mimo.
 
 ## How it fits together
@@ -42,11 +42,11 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
 app.vue                     the single page
 config/
   motion.ts                 every animation and presentation timing
-  mascot-look.ts            proportions and colours of the character
+  mascot-look.ts            proportions and colours of the character, and what goes in which drawer
 components/
   mascot/                   scene, model, animator, controller
   artifacts/                presentation layer, glass panel, one component per artifact type
-  workspace/                header, input, caption, pocket, settings, demo controls
+  workspace/                header, input, caption, drawers, settings, demo controls
   ui/                       small shared controls
 composables/                useMascot, useMascotAnimation, useArtifacts, usePresentation, useCompanion, useStage
 stores/                     mascot, artifacts, workspace (Pinia)
@@ -57,7 +57,7 @@ server/
   api/                      status, conversation, speech and media
   lib/                      Claude, its stage tools, the project, the browser, the voice models
 lib/
-  mascot/                   geometry, rig, poses, IK, springs, props, animation engine (plain Three.js)
+  mascot/                   parts, rig, poses, IK, springs, props, animation engine (plain Three.js)
   presentation/             GSAP choreography, one act per artifact type
   stage/                    layout maths, and the bridge between canvas and DOM
 data/demo-artifacts.ts      sample content
@@ -123,6 +123,6 @@ async function* respond(request, signal) {
 
 1. Describe its data in `types/artifact.ts`.
 2. Write its panel in `components/artifacts/` and register it in `ArtifactPresentation.vue`.
-3. Give it a prop in `lib/mascot/props.ts`, an act in `lib/presentation/choreography.ts`, and a size in `lib/stage/layout.ts`.
+3. Give it a drawer in `config/mascot-look.ts`, a prop in `lib/mascot/props.ts`, an act in `lib/presentation/choreography.ts`, and a size in `lib/stage/layout.ts`.
 
 TypeScript points out any step you miss.

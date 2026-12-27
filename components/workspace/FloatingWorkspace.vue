@@ -51,11 +51,11 @@ onBeforeUnmount(() => {
     <WorkspaceHeader />
 
     <footer class="pointer-events-none absolute inset-x-0 bottom-0 z-50 flex items-end justify-between gap-4 px-7 pb-7 max-lg:flex-col max-lg:items-center max-lg:gap-3 max-lg:pb-5">
-      <div class="pointer-events-auto flex flex-1 max-lg:hidden"><ArtifactPocket /></div>
+      <div class="pointer-events-auto flex flex-1 max-lg:hidden"><ArtifactDrawers /></div>
       <ConversationInput class="pointer-events-auto" />
       <div class="pointer-events-auto flex flex-1 justify-end max-lg:hidden"><DemoControls /></div>
       <div class="pointer-events-auto flex w-[min(620px,calc(100vw-32px))] justify-between lg:hidden">
-        <ArtifactPocket />
+        <ArtifactDrawers />
         <DemoControls />
       </div>
     </footer>

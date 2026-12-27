@@ -15,10 +15,10 @@ export const MASCOT_MOTION: MascotMotionConfig = {
     SUCCESS: { enter: 0.22, pace: 1, returnAfter: 2.3 },
     ERROR: { enter: 0.45, pace: 1 },
   },
-  float: { height: 0.11, amplitude: 0.032, pace: 1.25 },
-  breath: { amplitude: 0.014, pace: 1.9 },
+  balance: { amplitude: 0.045, pace: 1.35 },
+  breath: { amplitude: 0.006, pace: 1.9 },
   blink: { minGap: 2.2, maxGap: 5.6, duration: 0.17, doubleChance: 0.18 },
-  attention: { headYaw: 0.34, headPitch: 0.2, gaze: 0.075 },
+  attention: { headYaw: 0.38, headPitch: 0.24, gaze: 0.17 },
   springs: {
     hands: { frequency: 2.6, damping: 0.62 },
     head: { frequency: 2.1, damping: 0.66 },
@@ -29,8 +29,9 @@ export const MASCOT_MOTION: MascotMotionConfig = {
 
 /** Beats of the artifact presentation, in seconds. */
 export const PRESENTATION_TIMING = {
-  reach: 0.36,
-  rummage: 0.42,
+  reach: 0.38,
+  open: 0.34,
+  rummage: 0.4,
   pull: 0.4,
   lift: 0.5,
   beat: 0.3,

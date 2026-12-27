@@ -116,7 +116,7 @@ export class Stage {
   head() {
     if (!this.engine || !this.lens) return null
     const at = this.lens.project(this.engine.headPosition())
-    return { ...at, radius: 0.62 * this.pixelsPerUnit * this.engine.rig.root.scale.x }
+    return { ...at, radius: 0.48 * this.pixelsPerUnit * this.engine.rig.root.scale.x }
   }
 
   tick(delta: number) {
@@ -160,7 +160,7 @@ export class Stage {
     const cy = y + h / 2 + dy
     const halfW = (w / 2) * scale
     const halfH = (h / 2) * scale
-    const reach = 0.34 * engine.rig.root.scale.x
+    const reach = 0.42 * engine.rig.root.scale.x
     const unit = this.pixelsPerUnit * engine.rig.root.scale.x
     if (this.arrangement === 'below') {
       // The panel is in front here, so the hands rest just above its edge.

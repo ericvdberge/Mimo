@@ -119,7 +119,7 @@ export function usePresentation() {
     finish()
   }
 
-  /** Older panels step aside: right moves left, left goes back in the pocket. */
+  /** Older panels step aside: right moves left, left goes back in its drawer. */
   async function makeRoom() {
     artifacts.panels.forEach((p) => { p.expanded = false })
     release()
@@ -191,7 +191,7 @@ export function usePresentation() {
     })
   }
 
-  /** Puts a panel back in the pocket. */
+  /** Puts a panel back in its drawer. */
   async function putAway(id: string, quiet = false) {
     const panel = artifacts.panel(id)
     if (!panel || panel.phase === 'leaving') return
@@ -205,19 +205,19 @@ export function usePresentation() {
     const frame = stage.frame(id)
     gsap.killTweensOf(frame)
     if (!quiet) relayout()
-    await buildDismissal(stage, frame, PRESENTATION_TIMING, still())
+    await buildDismissal(stage, frame, artifacts.byId.get(id)!.type, PRESENTATION_TIMING, still())
     artifacts.close(id)
 
     if (quiet) return
     if (wasHeld && mascot.state === 'PRESENTING') rest()
-    if (!artifacts.panels.length && !workspace.busy) workspace.say(phrases.value.pocketed)
+    if (!artifacts.panels.length && !workspace.busy) workspace.say(phrases.value.stowed)
   }
 
   function bringBack(id: string) {
     artifacts.raise(id)
   }
 
-  /** Takes something out of the pocket again, with the full performance. */
+  /** Takes something out of its drawer again, with the full performance. */
   async function takeOut(id: string) {
     const artifact = artifacts.byId.get(id)
     if (!artifact) return

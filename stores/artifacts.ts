@@ -3,7 +3,7 @@ import type { Artifact, OpenPanel, PanelDock } from '~/types/artifact'
 
 /**
  * Artifacts and which of them are on stage. Anything not on stage is in the
- * mascot's pocket and can be taken out again. Positions are not stored here:
+ * mascot's drawers and can be taken out again. Positions are not stored here:
  * they change every frame and belong to the Stage.
  */
 export const useArtifactsStore = defineStore('artifacts', () => {
@@ -14,7 +14,7 @@ export const useArtifactsStore = defineStore('artifacts', () => {
   const topOrder = ref(1)
 
   const byId = computed(() => new Map(items.value.map(item => [item.id, item])))
-  const pocketed = computed(() => items.value.filter(item => !panels.value.some(p => p.id === item.id)))
+  const stowed = computed(() => items.value.filter(item => !panels.value.some(p => p.id === item.id)))
 
   const panel = (id: string) => panels.value.find(p => p.id === id)
 
@@ -56,5 +56,5 @@ export const useArtifactsStore = defineStore('artifacts', () => {
     if (target && target.order !== topOrder.value) target.order = ++topOrder.value
   }
 
-  return { items, panels, heldId, byId, pocketed, panel, add, open, close, forget, setDock, setExpanded, raise }
+  return { items, panels, heldId, byId, stowed, panel, add, open, close, forget, setDock, setExpanded, raise }
 })

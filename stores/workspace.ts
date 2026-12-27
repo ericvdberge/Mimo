@@ -30,7 +30,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const busy = ref(false)
   const caption = ref<Caption>({ id: 0, text: usePhrases().value.greeting, tone: 'greeting' })
   /** Only one popover is open at a time. */
-  const popover = ref<'settings' | 'demo' | 'pocket' | null>(null)
+  const popover = ref<'settings' | 'demo' | 'drawers' | null>(null)
 
   const lastRequest = computed(() => messages.value.findLast(m => m.role === 'user') ?? null)
 

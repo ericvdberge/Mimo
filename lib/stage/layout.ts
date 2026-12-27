@@ -33,10 +33,12 @@ const MARGIN = 28
 const GAP = 22
 
 /** World-unit measurements of the character, used to reserve space for it. */
-const MASCOT_HEIGHT = 2.06
-const MASCOT_HALF = 0.68
+const MASCOT_HEIGHT = 2.18
+const MASCOT_HALF = 0.8
 /** Distance from the mascot's centre to the edge of the panel it holds. */
-const REACH = 0.76
+const REACH = 0.86
+/** On a narrow screen the panel hides everything below this height. */
+const BEHIND = 0.92
 
 const PREFERRED: Record<ArtifactType, { w: number; h: number }> = {
   'video': { w: 620, h: 436 },
@@ -150,13 +152,13 @@ function layoutBelow(W: number, H: number, unit: number, panel: LayoutPanel | un
   const share = panel.expanded ? 0.24 : 0.36
   const visible = (H - HEADER - FOOTER - captionSpace) * share
   // Only the part above its hands needs to clear the panel.
-  const scale = clamp(Math.min(byWidth, visible / (1.32 * unit)), 0.3, 0.9)
-  const top = HEADER + captionSpace + 1.32 * unit * scale
+  const scale = clamp(Math.min(byWidth, visible / ((MASCOT_HEIGHT - BEHIND) * unit)), 0.3, 0.9)
+  const top = HEADER + captionSpace + (MASCOT_HEIGHT - BEHIND) * unit * scale
   const w = Math.min(W - 24, 720)
   const wanted = isPicture(panel.type) ? pictureHeight(w) : panel.expanded ? H : PREFERRED[panel.type].h
   const h = Math.min(H - FOOTER - top, wanted)
   rects[panel.id] = { x: (W - w) / 2, y: top, w, h }
-  return finish('below', W, unit, { x: W / 2, ground: top + 0.76 * unit * scale, scale }, rects, hidden, W - 40)
+  return finish('below', W, unit, { x: W / 2, ground: top + BEHIND * unit * scale, scale }, rects, hidden, W - 40)
 }
 
 function finish(

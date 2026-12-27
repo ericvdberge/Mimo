@@ -26,7 +26,8 @@ export interface MascotMotionConfig {
   /** Global speed. 1 is natural; the settings panel drives this at runtime. */
   tempo: number
   states: Record<MascotState, StateMotion>
-  float: { height: number; amplitude: number; pace: number }
+  /** How far it rolls back and forth to stay upright on its one wheel. */
+  balance: { amplitude: number; pace: number }
   breath: { amplitude: number; pace: number }
   blink: { minGap: number; maxGap: number; duration: number; doubleChance: number }
   /** How strongly the head and eyes follow the pointer. */

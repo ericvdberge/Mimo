@@ -1,7 +1,8 @@
 import {
   CanvasTexture,
-  CapsuleGeometry,
   Color,
+  CylinderGeometry,
+  DoubleSide,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -11,81 +12,67 @@ import {
   PlaneGeometry,
   SphereGeometry,
   SRGBColorSpace,
-  TorusGeometry,
-  TubeGeometry,
   Vector3,
 } from 'three'
-import { MASCOT_LOOK } from '~/config/mascot-look'
-import {
-  createBodyGeometry,
-  createFaceGeometry,
-  createHoodGeometry,
-  createPocketGeometry,
-  faceAnchor,
-  pocketOpening,
-} from './geometry'
-import { SoftLimb } from './SoftLimb'
+import { type DrawerName, DRAWERS, MASCOT_LOOK } from '~/config/mascot-look'
+import { FlexTube } from './FlexTube'
+import { Assembly, ball, box, hose, ring, rod, turned, wornEnamel } from './parts'
 
 export interface EyeRig {
-  group: Group
-  oval: Mesh
-  /** The curved, smiling eye. Swapped in while the lid is shut. */
-  smile: Mesh
-  brow: Mesh
+  /** The glowing ring. It slides over the glass to look around, and widens. */
+  iris: Mesh
+  /** Two shutters. Rotating one about x opens or closes it. */
+  upperLid: Mesh
+  lowerLid: Mesh
+  /** The hood over the lens, which does the work of an eyebrow. */
+  visor: Group
+  radius: number
+  depth: number
+  /** How the visor sits at rest. */
+  tilt: number
   side: 1 | -1
 }
 
 export interface ArmRig {
-  limb: SoftLimb
+  /** Pairs of rods. Their length is their y scale. */
+  upper: Group
+  fore: Group
+  elbow: Object3D
   hand: Group
+  fingers: Group[]
   shoulder: Vector3
-  side: 1 | -1
-}
-
-export interface LegRig {
-  limb: SoftLimb
-  foot: Group
-  hip: Vector3
   side: 1 | -1
 }
 
 /**
  * root  - where the character stands, and its size
  *  shadow
- *  float - hover, turn, lean
- *   torso - body, pocket, arms; squashes and stretches
- *    head  - hood, face, eyes
- *   legs
- *   carry - whatever it is holding
+ *  frame - turns and leans around the axle
+ *   wheel
+ *   cabinet - rides on the suspension; everything below is measured from the floor
+ *    drawers
+ *    neck, head - lenses, shutters, pencil
+ *    arms
+ *    carry - whatever it is holding
  */
 export interface MascotRig {
   root: Group
-  float: Group
-  torso: Group
+  frame: Group
+  wheel: Group
+  cabinet: Group
+  drawers: Record<DrawerName, Group>
+  neck: FlexTube
   head: Group
+  pencil: Group
   carry: Group
   shadow: Mesh
-  pocket: Mesh
-  pocketLining: Mesh
-  eyes: { left: EyeRig; right: EyeRig }
+  eyes: EyeRig[]
   arms: { left: ArmRig; right: ArmRig }
-  legs: { left: LegRig; right: LegRig }
   dispose: () => void
 }
 
 const L = MASCOT_LOOK
-
-function matte(color: string, sheen = 0.5) {
-  return new MeshPhysicalMaterial({
-    color,
-    roughness: 0.88,
-    metalness: 0,
-    sheen,
-    sheenRoughness: 0.65,
-    sheenColor: new Color(L.color.lavenderSoft),
-    envMapIntensity: 0.9,
-  })
-}
+const HALF_TURN = Math.PI / 2
 
 function createShadowTexture() {
   const size = 256
@@ -105,135 +92,263 @@ function createShadowTexture() {
   return texture
 }
 
+/** What is in the drawer, drawn by hand on its label. */
+function createLabel(name: DrawerName) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 264
+  canvas.height = 96
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fbf6ec'
+  ctx.fillRect(0, 0, 264, 96)
+  ctx.strokeStyle = ctx.fillStyle = '#5b5364'
+  ctx.lineWidth = 7
+  ctx.lineCap = ctx.lineJoin = 'round'
+  const line = (...points: number[]) => {
+    ctx.beginPath()
+    for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i]!, points[i + 1]!)
+    ctx.stroke()
+  }
+  if (name === 'top') {
+    // A picture and a film.
+    ctx.strokeRect(46, 24, 68, 48)
+    line(54, 64, 74, 44, 88, 58, 96, 50, 107, 64)
+    ctx.strokeRect(150, 24, 68, 48)
+    ctx.beginPath()
+    ctx.moveTo(176, 36); ctx.lineTo(196, 48); ctx.lineTo(176, 60)
+    ctx.fill()
+  } else if (name === 'middle') {
+    // Plus, minus, and a tick.
+    line(50, 48, 82, 48); line(66, 32, 66, 64); line(108, 48, 138, 48); line(170, 50, 184, 64, 212, 32)
+  } else {
+    // A window and a list.
+    ctx.strokeRect(46, 22, 70, 52)
+    line(46, 38, 116, 38)
+    for (const y of [28, 48, 68]) { line(152, y, 153, y); line(170, y, 216, y) }
+  }
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 4
+  return texture
+}
+
 export function createMascotRig(): MascotRig {
-  const root = new Group()
-  const float = new Group()
-  const torso = new Group()
-  const head = new Group()
-  const carry = new Group()
-  root.name = 'mascot'
-  float.name = 'float'
-  torso.name = 'torso'
-  head.name = 'head'
-  carry.name = 'carry'
+  const { color } = L
+  const named = (name: string) => Object.assign(new Group(), { name })
+  const root = named('mascot')
+  const frame = named('frame')
+  const wheel = named('wheel')
+  const cabinet = named('cabinet')
+  const head = named('head')
+  const carry = named('carry')
 
-  const hoodMaterial = matte(L.color.hood, 0.45)
-  const faceMaterial = matte(L.color.face, 0.15)
-  const bodyMaterial = matte(L.color.body, 0.5)
-  const pocketMaterial = matte(L.color.pocket, 0.4)
-  const liningMaterial = new MeshStandardMaterial({ color: L.color.lining, roughness: 0.95 })
-  const eyeMaterial = new MeshPhysicalMaterial({
-    color: L.color.eye,
-    roughness: 0.32,
-    clearcoat: 0.7,
-    clearcoatRoughness: 0.2,
-    envMapIntensity: 0.7,
+  const enamel = (paint: string, seed: number, wear: number, side = {}) => new MeshPhysicalMaterial({
+    map: wornEnamel(paint, color.chip, seed, wear),
+    roughness: 0.5,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.5,
+    envMapIntensity: 1.3,
+    ...side,
   })
-  const glintMaterial = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false })
+  const paint = enamel(color.paint, 11, 1)
+  const front = enamel(color.front, 23, 0.7)
+  const plain = new MeshPhysicalMaterial({ color: color.paint, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.5, envMapIntensity: 1.3 })
+  const hood = enamel(color.paint, 5, 0.5, { side: DoubleSide })
+  const metal = new MeshStandardMaterial({ color: color.metal, metalness: 0.85, roughness: 0.34, envMapIntensity: 2 })
+  const brass = new MeshStandardMaterial({ color: color.brass, metalness: 0.9, roughness: 0.3, envMapIntensity: 2 })
+  const rubber = new MeshStandardMaterial({ color: color.rubber, roughness: 0.9 })
+  const inside = new MeshStandardMaterial({ color: color.inside, roughness: 0.9 })
+  const lavender = new MeshStandardMaterial({ color: color.lavender, roughness: 0.6 })
+  const paper = new MeshStandardMaterial({ color: color.paper, roughness: 0.8 })
+  const tinted = new MeshStandardMaterial({ color: color.lavenderSoft, roughness: 0.8 })
+  const glass = new MeshPhysicalMaterial({ color: color.lens, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 2.4 })
+  const glint = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false })
 
-  const solid = (mesh: Mesh) => {
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    return mesh
+  // Wheel ------------------------------------------------------------------
+  const { radius: R, half, treads } = L.wheel
+  const tyre = new Assembly()
+  tyre.add(rubber, turned([
+    [R * 0.43, -half], [R * 0.8, -half], [R * 0.95, -half * 0.82], [R, -half * 0.38],
+    [R, half * 0.38], [R * 0.95, half * 0.82], [R * 0.8, half], [R * 0.43, half],
+  ]), [0, 0, 0], [0, 0, HALF_TURN])
+  for (let i = 0; i < treads; i++) {
+    const angle = (i / treads) * Math.PI * 2
+    tyre.add(rubber, box(half * 1.5, 0.022, 0.05, 0.01, 1), [0, Math.cos(angle) * R * 0.992, Math.sin(angle) * R * 0.992], [angle, 0, 0])
+  }
+  tyre
+    .add(plain, rod(R * 0.5, R * 0.5, half * 1.78), [0, 0, 0], [0, 0, HALF_TURN])
+    .add(lavender, rod(0.07, 0.07, half * 2.1), [0, 0, 0], [0, 0, HALF_TURN])
+  // Bolts, so you can see it turn.
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2
+    tyre.add(metal, rod(0.013, 0.013, half * 1.92, 12), [0, Math.cos(angle) * 0.108, Math.sin(angle) * 0.108], [0, 0, HALF_TURN])
+  }
+  tyre.into(wheel)
+
+  // Cabinet ----------------------------------------------------------------
+  const [cw, ch, cd] = L.cabinet.size
+  const middle = L.cabinet.center
+  const shell = new Assembly()
+  // Four walls and a back instead of a block, so an open drawer leaves a hole.
+  shell
+    .add(paint, box(cw, 0.06, cd, 0.028), [0, middle - ch / 2 + 0.03, 0])
+    .add(paint, box(cw, 0.06, cd, 0.028), [0, middle + ch / 2 - 0.03, 0])
+    .add(paint, box(cw - 0.02, ch - 0.02, 0.05, 0.02), [0, middle, -cd / 2 + 0.025])
+    .add(paint, box(cw + 0.06, 0.05, cd + 0.06, 0.022), [0, middle + ch / 2 + 0.005, 0])
+    .add(inside, box(cw - 0.08, ch - 0.08, 0.02, 0.008), [0, middle, -cd / 2 + 0.06])
+    .add(plain, box(0.46, 0.07, 0.3, 0.03), [0, middle - ch / 2 - 0.04, 0])
+  for (const side of [-1, 1]) {
+    shell
+      .add(paint, box(0.06, ch, cd, 0.028), [side * (cw / 2 - 0.03), middle, 0])
+      .add(inside, box(0.012, ch - 0.08, cd - 0.06, 0.005), [side * (cw / 2 - 0.062), middle, 0])
+      // The fork.
+      .add(plain, box(0.045, 0.38, 0.11, 0.02), [side * 0.188, 0.44, 0])
+      .add(metal, rod(0.05, 0.05, 0.022), [side * 0.218, R, 0], [0, 0, HALF_TURN])
+      .add(metal, rod(0.075, 0.075, 0.08), [side * (L.arm.shoulder[0] - 0.005), L.arm.shoulder[1], L.arm.shoulder[2]], [0, 0, HALF_TURN])
+      .add(lavender, rod(0.045, 0.045, 0.1), [side * L.arm.shoulder[0], L.arm.shoulder[1], L.arm.shoulder[2]], [0, 0, HALF_TURN])
+  }
+  // Rails between the drawers.
+  for (const y of [1.125, 0.91]) shell.add(inside, box(cw - 0.12, 0.016, cd - 0.06, 0.006), [0, y, 0])
+  const [nx, ny, nz] = L.neck.base
+  shell.add(brass, turned([[0, 0], [0.09, 0], [0.085, 0.03], [0.05, 0.05], [0, 0.05]]), [nx, ny - 0.02, nz])
+  shell.into(cabinet)
+
+  // Drawers ----------------------------------------------------------------
+  const D = L.drawer
+  const createDrawer = (name: DrawerName) => {
+    const drawer = named(`drawer-${name}`)
+    const h = D.height[name]
+    const deep = 0.42
+    const [hx, hy, hz] = D.handle
+    const parts = new Assembly()
+    parts
+      .add(front, box(D.width, h, 0.045, 0.016), [0, 0, 0.01])
+      .add(inside, box(D.width - 0.06, 0.014, deep, 0.005), [0, -h * 0.4, -deep / 2])
+      .add(inside, box(D.width - 0.06, h * 0.7, 0.014, 0.005), [0, -h * 0.06, -deep])
+      // Handle.
+      .add(brass, ring(0.07, 0.013, Math.PI), [hx, -0.012, hz - 0.043], [Math.PI * 0.62, 0, 0])
+      // Label holder.
+      .add(brass, box(0.142, 0.06, 0.008, 0.003), [-0.235, 0.004, 0.034])
+    for (const side of [-1, 1]) {
+      parts
+        .add(metal, box(0.014, h * 0.72, deep, 0.005), [side * (D.width / 2 - 0.035), -h * 0.05, -deep / 2])
+        .add(brass, ball(14), [side * 0.07, hy + 0.033, 0.036], [0, 0, 0], 0.019)
+    }
+    // A few things that live here, so an open drawer is never empty.
+    const sheets = [paper, tinted, paper, paper, tinted]
+    sheets.forEach((material, i) => parts.add(
+      material,
+      box(0.5 - (i % 3) * 0.05, h * (0.7 - (i % 2) * 0.1), 0.007, 0.002, 1),
+      [(i % 2 ? 0.03 : -0.025), -h * 0.06, -0.2 - i * 0.045],
+      [-0.1, 0, (i % 3 - 1) * 0.025],
+    ))
+    parts.into(drawer)
+    const label = new Mesh(new PlaneGeometry(0.126, 0.046), new MeshStandardMaterial({ map: createLabel(name), roughness: 0.8 }))
+    label.position.set(-0.235, 0.004, 0.0385)
+    drawer.add(label)
+    drawer.position.set(0, D.y[name], D.front)
+    cabinet.add(drawer)
+    return drawer
   }
 
   // Head -------------------------------------------------------------------
-  const skull = new Group()
-  skull.position.y = L.head.centerY
-  skull.rotation.x = L.head.pitch
-  const hood = solid(new Mesh(createHoodGeometry(), hoodMaterial))
-  hood.name = 'hood'
-  const face = new Mesh(createFaceGeometry(), faceMaterial)
-  face.name = 'face'
-  face.receiveShadow = true
-  skull.add(hood, face)
-  head.add(skull)
-  head.position.y = L.head.pivotY
+  const lidGeometry = {
+    upper: new SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, HALF_TURN),
+    lower: new SphereGeometry(1, 40, 14, 0, Math.PI * 2, HALF_TURN, HALF_TURN),
+  }
+  const createEye = ({ side, at, radius: r, depth: d, visor: tilt }: (typeof L.eyes)[number]): EyeRig => {
+    const eye = new Group()
+    eye.position.set(at[0], at[1], 0)
+    const still = new Assembly()
+    still
+      .add(paint, turned([
+        [0, -d], [r * 0.55, -d], [r * 0.78, -d * 0.82], [r * 0.98, -d * 0.3], [r * 1.02, d * 0.35],
+        [r, d * 0.5], [r * 0.88, d * 0.5], [r * 0.87, d * 0.1], [0, d * 0.1],
+      ], 72), [0, 0, 0], [HALF_TURN, 0, 0])
+      .add(brass, ring(r * 0.94, r * 0.075), [0, 0, d * 0.5])
+      .add(glass, ball(48), [0, 0, d * 0.24], [0, 0, 0], [r * 0.83, r * 0.83, r * 0.34])
+    still.into(eye)
 
-  const ovalGeometry = new SphereGeometry(1, 32, 24)
-  const glintGeometry = new SphereGeometry(1, 12, 10)
-  const smileGeometry = new TorusGeometry(0.058, 0.0165, 12, 28, Math.PI * 0.86)
-  smileGeometry.rotateZ(Math.PI * 0.07)
-  smileGeometry.translate(0, -0.026, 0)
-  const browGeometry = new CapsuleGeometry(0.0105, 0.066, 6, 12)
-  browGeometry.rotateZ(Math.PI / 2)
+    const iris = new Mesh(ring(r * 0.42, r * 0.036), new MeshStandardMaterial({
+      color: color.iris, roughness: 0.5, emissive: new Color(color.iris), emissiveIntensity: 0.25,
+    }))
+    // It sits behind the highlight, which stays where the light is.
+    const spark = new Mesh(ball(16), glint)
+    spark.position.set(-r * 0.17, r * 0.25, d * 0.24 + r * 0.32)
+    spark.rotation.z = 0.5
+    spark.scale.set(r * 0.125, r * 0.085, r * 0.02)
 
-  const createEye = (side: 1 | -1): EyeRig => {
-    const group = new Group()
-    const oval = new Mesh(ovalGeometry, eyeMaterial)
-    oval.scale.set(...L.eyes.size)
-    const glint = new Mesh(glintGeometry, glintMaterial)
-    glint.position.set(-0.3, 0.42, 0.84)
-    glint.scale.set(0.21, 0.145, 0.12)
-    oval.add(glint)
-    const smile = new Mesh(smileGeometry, eyeMaterial)
-    smile.position.z = 0.012
-    smile.visible = false
-    for (const angle of [Math.PI * 0.07, Math.PI * 0.93]) {
-      const cap = new Mesh(glintGeometry, eyeMaterial)
-      cap.scale.setScalar(0.0165)
-      cap.position.set(Math.cos(angle) * 0.058, Math.sin(angle) * 0.058 - 0.026, 0)
-      smile.add(cap)
+    const lid = (geometry: SphereGeometry) => {
+      const holder = new Group()
+      holder.position.z = d * 0.24
+      holder.scale.set(r * 0.85, r * 0.85, r * 0.43)
+      const mesh = new Mesh(geometry, hood)
+      mesh.receiveShadow = true
+      holder.add(mesh)
+      eye.add(holder)
+      return mesh
     }
-    const brow = new Mesh(browGeometry, eyeMaterial)
-    brow.visible = false
-    group.add(oval, smile, brow)
-    skull.add(group)
-    const eye: EyeRig = { group, oval, smile, brow, side }
-    placeEye(eye, 0, 0)
-    return eye
+    const visor = new Group()
+    const shade = new Mesh(new CylinderGeometry(r * 1.09, r * 1.09, d * 0.85, 48, 1, true, -Math.PI * 0.36, Math.PI * 0.72), hood)
+    shade.rotation.x = -HALF_TURN
+    shade.position.z = d * 0.28
+    shade.castShadow = shade.receiveShadow = true
+    visor.add(shade)
+    visor.rotation.z = tilt
+    eye.add(iris, spark, visor)
+    head.add(eye)
+    return { iris, upperLid: lid(lidGeometry.upper), lowerLid: lid(lidGeometry.lower), visor, radius: r, depth: d, tilt, side }
   }
+  const [sx, sy, sz] = L.head.socket
+  new Assembly()
+    .add(plain, box(0.2, 0.1, 0.14, 0.04), [0.06, -0.02, -0.06])
+    .add(metal, turned([[0, -0.03], [0.055, -0.03], [0.06, 0.02], [0.03, 0.05], [0, 0.05]]), [sx, sy + 0.01, sz])
+    .into(head)
 
-  // Body -------------------------------------------------------------------
-  const body = solid(new Mesh(createBodyGeometry(), bodyMaterial))
-  body.name = 'body'
-  const pocket = solid(new Mesh(createPocketGeometry(), pocketMaterial))
-  pocket.name = 'pocket'
-  pocket.morphTargetInfluences = [0]
-  const pocketLining = new Mesh(
-    new TubeGeometry(pocketOpening(L.pocket.thickness * 0.3), 24, 0.0085, 8, false),
-    liningMaterial,
-  )
-  // Rounded ends, so the lining reads as piping rather than a cut tube.
-  const opening = pocketOpening(L.pocket.thickness * 0.3)
-  for (const end of [0, 1]) {
-    const cap = new Mesh(new SphereGeometry(0.0085, 12, 10), liningMaterial)
-    opening.getPoint(end, cap.position)
-    pocketLining.add(cap)
-  }
-  torso.add(body, pocket, pocketLining, head)
+  const pencil = named('pencil')
+  pencil.position.set(0.352, 0.03, -0.07)
+  new Assembly()
+    .add(new MeshStandardMaterial({ color: color.pencil, roughness: 0.55, flatShading: true }), rod(0.018, 0.018, 0.36, 6), [0, 0.08, 0])
+    .add(new MeshStandardMaterial({ color: '#ecd9b5', roughness: 0.8 }), rod(0.018, 0.004, 0.05, 6), [0, -0.125, 0])
+    .add(metal, rod(0.0195, 0.0195, 0.03, 16), [0, 0.27, 0])
+    .add(new MeshStandardMaterial({ color: '#d98a86', roughness: 0.8 }), rod(0.017, 0.018, 0.035, 16), [0, 0.302, 0])
+    .into(pencil)
+  head.add(pencil)
+  head.position.set(...L.head.rest)
+  const neck = new FlexTube(metal, L.neck.radius, L.neck.ridges)
 
-  // Arms and legs ----------------------------------------------------------
-  const palmGeometry = new SphereGeometry(1, 28, 20)
-
+  // Arms -------------------------------------------------------------------
   const createArm = (side: 1 | -1): ArmRig => {
-    const limb = new SoftLimb(bodyMaterial, L.arm.radius[0], L.arm.radius[1])
-    const hand = new Group()
-    hand.name = side === 1 ? 'hand-left' : 'hand-right'
-    const palm = solid(new Mesh(palmGeometry, bodyMaterial))
-    palm.scale.set(...L.hand.size)
-    palm.position.y = -0.035
-    const thumb = solid(new Mesh(palmGeometry, bodyMaterial))
-    thumb.scale.set(0.031, 0.05, 0.034)
-    thumb.position.set(0, -0.026, 0.056)
-    thumb.rotation.x = -0.55
-    hand.add(palm, thumb)
-    torso.add(limb.mesh, hand)
-    const [x, y, z] = L.arm.shoulder
-    return { limb, hand, shoulder: new Vector3(x * side, y, z), side }
-  }
+    const segment = (gap: number, radius: number) => {
+      const group = new Group()
+      const rods = new Assembly()
+      for (const s of [-1, 1]) rods.add(metal, rod(radius, radius, 1, 14), [0, 0.5, s * gap])
+      return rods.into(group)
+    }
+    const upper = segment(0.028, 0.0125)
+    const fore = segment(0.022, 0.0115)
+    const elbow = new Group()
+    new Assembly().add(plain, ball(), [0, 0, 0], [0, 0, 0], 0.052).into(elbow)
 
-  const createLeg = (side: 1 | -1): LegRig => {
-    const limb = new SoftLimb(bodyMaterial, L.leg.radius[0], L.leg.radius[1])
-    const foot = new Group()
-    foot.name = side === 1 ? 'foot-left' : 'foot-right'
-    const sole = solid(new Mesh(palmGeometry, bodyMaterial))
-    sole.scale.set(0.106, 0.084, 0.134)
-    sole.position.set(0, -0.006, 0.03)
-    foot.add(sole)
-    float.add(limb.mesh, foot)
-    const [x, y, z] = L.leg.hip
-    return { limb, foot, hip: new Vector3(x * side, y, z), side }
+    const hand = named(side === 1 ? 'hand-left' : 'hand-right')
+    new Assembly()
+      .add(plain, turned([[0, -0.03], [0.045, -0.02], [0.055, 0.02], [0.05, 0.05], [0, 0.06]]))
+      .into(hand)
+    const fingers = [0, 1, 2].map((i) => {
+      const finger = new Group()
+      const turn = new Group()
+      turn.rotation.y = (i / 3) * Math.PI * 2 + 0.5
+      finger.position.set(0.034, 0.045, 0)
+      new Assembly()
+        .add(rubber, hose([new Vector3(0, 0, 0), new Vector3(0.042, 0.066, 0), new Vector3(0.014, 0.13, 0)], t => 0.0245 * (1 - 0.12 * t)))
+        .add(rubber, ball(14), [0.014, 0.13, 0], [0, 0, 0], 0.0218)
+        .into(finger)
+      turn.add(finger)
+      hand.add(turn)
+      return finger
+    })
+    cabinet.add(upper, fore, elbow, hand)
+    const [x, y, z] = L.arm.shoulder
+    return { upper, fore, elbow, hand, fingers, shoulder: new Vector3(x * side, y, z), side }
   }
 
   // Ground shadow ----------------------------------------------------------
@@ -241,42 +356,35 @@ export function createMascotRig(): MascotRig {
     new PlaneGeometry(1, 1),
     new MeshBasicMaterial({
       map: createShadowTexture(),
-      color: L.color.shadow,
+      color: color.shadow,
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.5,
       depthWrite: false,
       toneMapped: false,
     }),
   )
-  shadow.rotation.x = -Math.PI / 2
+  shadow.rotation.x = -HALF_TURN
   shadow.renderOrder = -1
 
-  float.add(torso, carry)
-  root.add(shadow, float)
+  cabinet.add(neck.mesh, head, carry)
+  frame.add(wheel, cabinet)
+  root.add(shadow, frame)
 
   return {
     root,
-    float,
-    torso,
+    frame,
+    wheel,
+    cabinet,
+    drawers: Object.fromEntries(DRAWERS.map(name => [name, createDrawer(name)])) as Record<DrawerName, Group>,
+    neck,
     head,
+    pencil,
     carry,
     shadow,
-    pocket,
-    pocketLining,
-    eyes: { left: createEye(1), right: createEye(-1) },
+    eyes: L.eyes.map(createEye),
     arms: { left: createArm(1), right: createArm(-1) },
-    legs: { left: createLeg(1), right: createLeg(-1) },
     dispose: () => disposeTree(root),
   }
-}
-
-const _normal = new Vector3()
-const _forward = new Vector3(0, 0, 1)
-
-/** Slides an eye across the curved face. Gaze is an offset in face space. */
-export function placeEye(eye: EyeRig, gazeX: number, gazeY: number) {
-  faceAnchor(eye.side * L.eyes.spread + gazeX, L.eyes.drop + gazeY, eye.group.position, _normal)
-  eye.group.quaternion.setFromUnitVectors(_forward, _normal)
 }
 
 /** Frees every geometry, material and texture below `object`. */

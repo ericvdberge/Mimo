@@ -8,7 +8,7 @@ export function useArtifacts() {
 
   return {
     panels: computed(() => store.panels),
-    pocketed: computed(() => store.pocketed),
+    stowed: computed(() => store.stowed),
     get: (id: string) => store.byId.get(id),
     raise: store.raise,
     forget: store.forget,
