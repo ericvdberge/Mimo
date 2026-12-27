@@ -1,11 +1,11 @@
 import { clearMedia } from '../lib/media'
-import { stopProject } from '../lib/project'
+import { stopProjects } from '../lib/projects'
 
 /** Leaves nothing running or lying around once the app stops. */
 export default defineNitroPlugin((nitro) => {
   nitro.hooks.hook('close', async () => {
-    stopProject()
+    stopProjects()
     await clearMedia()
   })
-  process.once('exit', stopProject)
+  process.once('exit', stopProjects)
 })

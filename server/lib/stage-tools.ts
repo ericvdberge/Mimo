@@ -11,6 +11,7 @@ export type Journal = ActivityData['steps']
 
 interface Stage {
   project: Project
+  projectId: string
   language: string
   journal: Journal
   emit: (event: CompanionEvent) => void
@@ -35,10 +36,10 @@ export function note(journal: Journal, label: string, detail?: string) {
  * What Mimo can put in someone's hands. Every tool does the real thing in the
  * project first, then hands over the result, so a panel never shows anything made up.
  */
-export function createStageTools({ project, language, journal, emit, signal }: Stage) {
+export function createStageTools({ project, projectId, language, journal, emit, signal }: Stage) {
   const { done, tally } = phrasesFor(language)
   type Part = Pick<Artifact, 'type' | 'title' | 'detail' | 'data'>
-  const present = (part: Part) => emit({ type: 'present', artifact: { id: randomUUID(), isDemo: false, ...part } as Artifact })
+  const present = (part: Part) => emit({ type: 'present', artifact: { id: randomUUID(), isDemo: false, project: projectId, ...part } as Artifact })
 
   /** A failure is something Claude should hear about and work around, not the end of the turn. */
   const attempt = <A, R extends { content: unknown[] }>(work: (args: A) => Promise<R>) => async (args: A) => {
