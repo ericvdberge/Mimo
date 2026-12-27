@@ -8,7 +8,21 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   // Names stay short: <GlassPanel>, not <UiGlassPanel>.
   components: [{ path: '~/components', pathPrefix: false }],
-  typescript: { strict: true },
+  typescript: { strict: true, tsConfig: { exclude: ['../playground', '../.playground', '../.voice'] } },
+  ignore: ['playground/**', '.playground/**', '.voice/**'],
+  /** Each of these can be set in `.env`; the README explains them. */
+  runtimeConfig: {
+    companion: '',
+    companionProject: '',
+    companionModel: '',
+    companionBrowser: '',
+  },
+  nitro: {
+    experimental: {
+      // @ts-expect-error Nitro reads this, but its types leave it out.
+      websocket: true,
+    },
+  },
   vue: templateCompilerOptions.template,
   vite: {
     plugins: [tailwindcss()],
@@ -16,6 +30,7 @@ export default defineNuxtConfig({
       include: ['three', 'three/addons/geometries/RoundedBoxGeometry.js', 'three/addons/environments/RoomEnvironment.js', '@tresjs/core', 'gsap', '@lucide/vue'],
     },
     build: { chunkSizeWarningLimit: 1100 },
+    server: { watch: { ignored: ['**/.playground/**', '**/playground/**', '**/.voice/**'] } },
   },
   app: {
     head: {

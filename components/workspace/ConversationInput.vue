@@ -2,14 +2,25 @@
 import { ArrowUp, Mic, Paperclip, Square, X } from '@lucide/vue'
 
 const workspace = useWorkspaceStore()
+const stage = useStage()
+const phrases = usePhrases()
 const { send, stop, toggleListening } = useCompanion()
 
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 const picker = useTemplateRef<HTMLInputElement>('picker')
 
 const canSend = computed(() => !workspace.listening && (workspace.draft.trim().length > 0 || workspace.attachments.length > 0))
-const canStop = computed(() => workspace.busy && !canSend.value)
-const placeholder = computed(() => (workspace.listening ? 'Listening' : 'Tell Mimo what you need'))
+const canStop = computed(() => (workspace.busy || workspace.speaking) && !canSend.value)
+const placeholder = computed(() => (workspace.listening ? phrases.value.listening : phrases.value.placeholder))
+const micLabel = computed(() => (workspace.listening ? phrases.value.ui.doneTalking : workspace.voice ? phrases.value.ui.talk : phrases.value.ui.talkSimulated))
+
+/** The bars follow your voice. Written straight to the element, once per frame. */
+const wave = useTemplateRef<HTMLElement>('wave')
+function showLevel() {
+  wave.value?.style.setProperty('--level', stage.heard.toFixed(3))
+}
+onMounted(() => stage.listeners.add(showLevel))
+onBeforeUnmount(() => stage.listeners.delete(showLevel))
 
 /** Grows with the text, up to a few lines. */
 function resize() {
@@ -35,7 +46,7 @@ function onKeydown(event: KeyboardEvent) {
 function onFiles(event: Event) {
   const input = event.target as HTMLInputElement
   for (const file of input.files ?? []) {
-    workspace.attachments.push({ id: crypto.randomUUID(), name: file.name, size: file.size })
+    workspace.attachments.push({ id: crypto.randomUUID(), name: file.name, size: file.size, file })
   }
   input.value = ''
   field.value?.focus()
@@ -50,7 +61,7 @@ function removeAttachment(id: string) {
   <form class="flex w-[min(620px,calc(100vw-32px))] flex-col items-center gap-3" @submit.prevent="submit">
     <Transition name="pop">
       <p v-if="workspace.busy && workspace.lastRequest" class="max-w-full truncate px-4 text-[13px] text-soft">
-        You asked: {{ workspace.lastRequest.text }}
+        {{ phrases.asked }} {{ workspace.lastRequest.text }}
       </p>
     </Transition>
 
@@ -58,14 +69,14 @@ function removeAttachment(id: string) {
       <TransitionGroup v-if="workspace.attachments.length" tag="ul" name="pop" class="flex flex-wrap gap-1.5 px-2 pt-1 pb-2" aria-label="Attachments">
         <li v-for="file in workspace.attachments" :key="file.id" class="flex max-w-56 items-center gap-1 rounded-full bg-mist py-1 pr-1 pl-3 text-[13px]">
           <span class="truncate">{{ file.name }}</span>
-          <button type="button" class="grid size-6 shrink-0 place-items-center rounded-full text-soft hover:bg-ink/8 hover:text-ink" :aria-label="`Remove ${file.name}`" @click="removeAttachment(file.id)">
+          <button type="button" class="grid size-6 shrink-0 place-items-center rounded-full text-soft hover:bg-ink/8 hover:text-ink" :aria-label="phrases.ui.remove(file.name)" @click="removeAttachment(file.id)">
             <X :size="13" />
           </button>
         </li>
       </TransitionGroup>
 
       <div class="flex items-end gap-0.5">
-        <IconButton :icon="Paperclip" label="Attach files" @click="picker?.click()" />
+        <IconButton :icon="Paperclip" :label="phrases.ui.attach" @click="picker?.click()" />
         <input ref="picker" type="file" multiple class="hidden" @change="onFiles">
 
         <textarea
@@ -75,7 +86,7 @@ function removeAttachment(id: string) {
           class="min-w-0 flex-1 resize-none bg-transparent px-2 py-[8.5px] text-[16px] leading-[23px] outline-none placeholder:text-faint"
           :placeholder="placeholder"
           :readonly="workspace.listening"
-          aria-label="Message"
+          :aria-label="phrases.ui.message"
           @keydown="onKeydown"
         />
 
@@ -83,12 +94,12 @@ function removeAttachment(id: string) {
           type="button"
           class="relative grid h-10 shrink-0 place-items-center rounded-full transition-[width,background-color,color] duration-300 ease-out-soft"
           :class="workspace.listening ? 'w-[76px] bg-mist text-violet' : 'w-10 text-soft hover:bg-ink/6 hover:text-ink'"
-          :aria-label="workspace.listening ? 'Stop listening' : 'Talk to Mimo (simulated)'"
-          :title="workspace.listening ? 'Stop listening' : 'Talk to Mimo (simulated)'"
+          :aria-label="micLabel"
+          :title="micLabel"
           :aria-pressed="workspace.listening"
           @click="toggleListening"
         >
-          <span v-if="workspace.listening" class="wave" aria-hidden="true"><i v-for="n in 7" :key="n" :style="{ animationDelay: `${n * -0.17}s` }" /></span>
+          <span v-if="workspace.listening" ref="wave" class="wave" :class="{ simulated: !workspace.voice }" aria-hidden="true"><i v-for="n in 7" :key="n" :style="{ animationDelay: `${n * -0.17}s`, '--reach': 1 - Math.abs(n - 4) * 0.16 - (n % 2) * 0.18 }" /></span>
           <Mic v-else :size="19" :stroke-width="1.75" />
         </button>
 
@@ -96,8 +107,8 @@ function removeAttachment(id: string) {
           v-if="canStop"
           type="button"
           class="ml-1 grid size-10 shrink-0 place-items-center rounded-full bg-mist text-violet transition-colors hover:bg-[#e1d8f4]"
-          aria-label="Stop"
-          title="Stop"
+          :aria-label="phrases.ui.stop"
+          :title="phrases.ui.stop"
           @click="stop"
         >
           <Square :size="13" fill="currentColor" />
@@ -108,8 +119,8 @@ function removeAttachment(id: string) {
           class="ml-1 grid size-10 shrink-0 place-items-center rounded-full transition-[background-color,color,scale] duration-300 ease-out-soft active:scale-92"
           :class="canSend ? 'bg-violet text-white hover:bg-[#604d9e]' : 'bg-ink/6 text-faint'"
           :disabled="!canSend"
-          aria-label="Send"
-          title="Send"
+          :aria-label="phrases.ui.send"
+          :title="phrases.ui.send"
         >
           <ArrowUp :size="19" :stroke-width="2" />
         </button>
@@ -125,12 +136,12 @@ function removeAttachment(id: string) {
   height: 100%;
   border-radius: 2px;
   background: currentColor;
-  transform: scaleY(0.25);
-  animation: wave 0.95s ease-in-out infinite alternate;
+  transform: scaleY(calc(0.2 + var(--level, 0) * var(--reach) * 0.8));
 }
-.wave i:nth-child(odd) { animation-duration: 0.7s; }
-@keyframes wave { to { transform: scaleY(0.95); } }
+.simulated i { animation: wave 0.95s ease-in-out infinite alternate; }
+.simulated i:nth-child(odd) { animation-duration: 0.7s; }
+@keyframes wave { from { transform: scaleY(0.25); } to { transform: scaleY(0.95); } }
 @media (prefers-reduced-motion: reduce) {
-  .wave i { animation: none; transform: scaleY(0.55); }
+  .simulated i { animation: none; transform: scaleY(0.55); }
 }
 </style>

@@ -25,6 +25,8 @@ export interface VideoData {
   sources: { src: string; type: string }[]
   poster?: string
   chapters: { at: number; label: string }[]
+  /** Seconds to skip at the beginning, such as a page still loading. */
+  start?: number
 }
 
 export interface GitDiffData {

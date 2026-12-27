@@ -27,6 +27,7 @@ export function usePresentation() {
   const artifacts = useArtifactsStore()
   const mascot = useMascotStore()
   const workspace = useWorkspaceStore()
+  const phrases = usePhrases()
   const { setState, rest } = useMascot()
 
   const still = () => mascot.reducedMotion || !stage.engine
@@ -209,7 +210,7 @@ export function usePresentation() {
 
     if (quiet) return
     if (wasHeld && mascot.state === 'PRESENTING') rest()
-    if (!artifacts.panels.length && !workspace.busy) workspace.say('It’s in my pocket if you need it again.')
+    if (!artifacts.panels.length && !workspace.busy) workspace.say(phrases.value.pocketed)
   }
 
   function bringBack(id: string) {
@@ -219,7 +220,10 @@ export function usePresentation() {
   /** Takes something out of the pocket again, with the full performance. */
   async function takeOut(id: string) {
     const artifact = artifacts.byId.get(id)
-    if (artifact) await present(artifact)
+    if (!artifact) return
+    // Whatever was said last, such as where it had been put, no longer fits.
+    if (!workspace.busy && !workspace.speaking) workspace.say('')
+    await present(artifact)
   }
 
   function toggleExpanded(id: string) {

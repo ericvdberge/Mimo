@@ -9,6 +9,7 @@ import { gsap } from 'gsap'
 const workspace = useWorkspaceStore()
 const stage = useStage()
 const { relayout } = usePresentation()
+const { connect } = useCompanion()
 
 /** Without a canvas there is no render loop, so the panels borrow GSAP's. */
 function fallbackTick() {
@@ -28,6 +29,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  void connect()
   onResize()
   gsap.ticker.add(fallbackTick)
   window.addEventListener('resize', onResize)

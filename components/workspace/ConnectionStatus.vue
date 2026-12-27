@@ -2,14 +2,15 @@
 import type { ConnectionState } from '~/stores/workspace'
 
 const workspace = useWorkspaceStore()
+const phrases = usePhrases()
 
-const LOOK: Record<ConnectionState, { label: string; hint: string; dot: string }> = {
+const looks = computed((): Record<ConnectionState, { label: string; hint: string; dot: string }> => ({
   demo: { label: 'Demo mode', hint: 'Running on sample content. No AI is connected.', dot: 'bg-lavender' },
-  connecting: { label: 'Connecting', hint: 'Reaching the companion.', dot: 'bg-honey animate-pulse' },
-  connected: { label: 'Connected', hint: 'The companion is online.', dot: 'bg-sage' },
-  offline: { label: 'Offline', hint: 'The companion can’t be reached.', dot: 'bg-rose' },
-}
-const look = computed(() => LOOK[workspace.connection])
+  connecting: { label: phrases.value.ui.connecting, hint: '', dot: 'bg-honey animate-pulse' },
+  connected: { label: workspace.project ?? '', hint: phrases.value.ui.poweredBy(workspace.project ?? ''), dot: 'bg-sage' },
+  offline: { label: phrases.value.ui.offline, hint: '', dot: 'bg-rose' },
+}))
+const look = computed(() => looks.value[workspace.connection])
 </script>
 
 <template>

@@ -26,7 +26,7 @@ function toggle(event: MouseEvent) {
 <template>
   <button
     type="button"
-    class="group relative block size-full overflow-hidden rounded-[16px] bg-[#e4ebdd]"
+    class="group relative block size-full overflow-hidden rounded-[16px] bg-mist"
     :class="zoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'"
     :aria-label="zoomed ? 'Zoom out' : 'Zoom in'"
     :aria-pressed="zoomed"
@@ -39,7 +39,7 @@ function toggle(event: MouseEvent) {
       :width="artifact.data.width"
       :height="artifact.data.height"
       class="size-full transition-transform duration-500 ease-out-soft"
-      :class="expanded ? 'object-contain' : 'object-cover object-top'"
+      :class="expanded || artifact.data.height > artifact.data.width ? 'object-contain' : 'object-cover object-top'"
       :style="{ transform: `scale(${zoomed ? ZOOM : 1})`, transformOrigin: origin }"
       draggable="false"
     >

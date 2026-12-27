@@ -81,6 +81,9 @@ export class MascotEngine {
   /** How far the body is from its resting height, in world units. The held panel rides on this. */
   hover = 0
   sway = 0
+  /** How loud the user is, and how loud Mimo is, 0..1. Supplied by the stage. */
+  heard = 0
+  spoken = 0
   /** 1 for full motion, close to 0 when reduced. */
   motion = 1
 
@@ -95,6 +98,8 @@ export class MascotEngine {
   private readonly gaze = { x: 0, y: 0 }
 
   private time = 0
+  /** Fades in and out with whole sentences, where `spoken` follows syllables. */
+  private talking = 0
   private blinkAt = 1.6
   private blinkClock = -1
   private placed = false
@@ -243,12 +248,31 @@ export class MascotEngine {
     this.gaze.x = damp(this.gaze.x, gazeX, 14, dt)
     this.gaze.y = damp(this.gaze.y, gazeY, 14, dt)
 
+    this.applyVoice(dt)
     pose.turn += action.turn
     const { springs } = this.config
     for (const { key, group } of SPRUNG) {
       const { frequency, damping } = springs[group]
       pose[key] = this.springs.get(key)!.step(pose[key], frequency, this.motion < 1 ? 1 : damping, dt)
     }
+  }
+
+  /** There is no mouth, so talking shows in the rest of the body: nods on the syllables, small sways across the sentence. */
+  private applyVoice(dt: number) {
+    const { pose, time, motion, spoken, heard } = this
+    this.talking = damp(this.talking, spoken > 0.04 ? 1 : 0, spoken > 0.04 ? 7 : 2.2, dt)
+    const t = this.talking * motion
+    pose.headX += (0.03 - spoken * 0.17) * t
+    pose.headZ += Math.sin(time * 1.9) * 0.045 * t
+    pose.headY += Math.sin(time * 1.3 + 1) * 0.05 * t
+    pose.squash += (spoken * 0.05 - 0.012) * t
+    const wave = Math.sin(time * 2.6) * 0.03 + spoken * 0.07
+    pose.lhy += wave * t
+    pose.rhy += (spoken * 0.1 - wave * 0.5) * t
+    pose.lhz += spoken * 0.05 * t
+    pose.rhz += spoken * 0.05 * t
+    // And a small nod along with what it hears.
+    pose.headX += heard * 0.09 * motion * this.blend.weights.LISTENING
   }
 
   // Body -------------------------------------------------------------------

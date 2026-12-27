@@ -1,4 +1,5 @@
 import type { MascotEngine } from '~/lib/mascot/MascotEngine'
+import { levels } from '~/services/voice/levels'
 
 export interface Point3 { x: number; y: number; z: number }
 
@@ -34,6 +35,9 @@ export const createFrame = (): PanelFrame => ({
   x: 0, y: 0, w: 480, h: 360, scale: 1, rx: 0, ry: 0, rz: 0, opacity: 0, held: 0,
 })
 
+/** Rises with a sound at once and lets it die away more slowly. */
+const follow = (from: number, to: number, delta: number) => from + (to - from) * Math.min(1, delta * (to > from ? 26 : 9))
+
 interface PanelEntry {
   frame: PanelFrame
   /** Set while someone is reading or using the panel. */
@@ -60,6 +64,8 @@ export class Stage {
   heldId: string | null = null
   /** The panel to look or point at when none is held. */
   focusId: string | null = null
+  /** How loud you are, 0 to 1, smoothed for showing. */
+  heard = 0
   /** Called once per frame after everything has moved. */
   readonly listeners = new Set<() => void>()
 
@@ -115,11 +121,14 @@ export class Stage {
 
   tick(delta: number) {
     const { engine } = this
+    this.heard = follow(this.heard, levels.heard(), delta)
     for (const entry of this.panels.values()) {
       entry.calm += ((entry.steady ? 1 : 0) - entry.calm) * Math.min(1, delta * 7)
       if (Math.abs(entry.calm - (entry.steady ? 1 : 0)) < 0.002) entry.calm = entry.steady ? 1 : 0
     }
     if (engine) {
+      engine.heard = this.heard
+      engine.spoken = follow(engine.spoken, levels.spoken(), delta)
       this.updatePointer(engine, delta)
       this.updatePanelTarget(engine)
       engine.update(delta)

@@ -2,7 +2,7 @@
 
 **atelier** is a workspace with a companion in it. Mimo, a small 3D character, listens, thinks, works, and then hands you what it made: a video, a diff, a screenshot, a test run. What it hands you are real, interactive panels.
 
-Everything runs on sample data. No AI backend is connected yet.
+Out of the box it runs on sample data. Connect Claude and it works on a real project, and with the voice installed you can simply talk to it.
 
 ## Run it
 
@@ -10,15 +10,27 @@ Needs Node 22 or later.
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run dev        # http://localhost:3000, with sample data
 ```
 
-For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`.
+### With Claude and a voice
+
+```bash
+npm run setup      # once: speech models (about 590 MB), a browser for screenshots, a practice project
+cp .env.example .env
+npm run dev
+```
+
+Put an API key from [platform.claude.com](https://platform.claude.com) in `.env`. Usage is billed to that account. Then press the microphone and say what you need. Mimo starts on `.playground`, a tea timer with a bug in it. To work on something of your own, set `NUXT_COMPANION_PROJECT` to its folder.
+
+You can also install one part: `npm run setup voice`, `browser` or `playground`. Speech works without Claude too.
+
+For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
 
 ## Try it
 
 - Type a request and press Enter. Words like *diff*, *tests*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
-- Press the microphone for a simulated transcript.
+- Press the microphone for a simulated transcript, or to really talk if the voice is installed. Stop talking and it sends itself. Press it while Mimo speaks to interrupt.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
 - Drag a panel by its title bar, or focus the title bar and use the arrow keys. Double-click it to expand.
 - Put a panel away and it goes into Mimo's pocket, bottom left. Take it out again from there.
@@ -38,12 +50,18 @@ components/
   ui/                       small shared controls
 composables/                useMascot, useMascotAnimation, useArtifacts, usePresentation, useCompanion, useStage
 stores/                     mascot, artifacts, workspace (Pinia)
-services/companion/         backend interface, and the mock behind it
+services/
+  companion/                backend interface, with Claude and the sample data behind it
+  voice/                    microphone, speaker, and how loud each of them is
+server/
+  api/                      status, conversation, speech and media
+  lib/                      Claude, its stage tools, the project, the browser, the voice models
 lib/
   mascot/                   geometry, rig, poses, IK, springs, props, animation engine (plain Three.js)
   presentation/             GSAP choreography, one act per artifact type
   stage/                    layout maths, and the bridge between canvas and DOM
 data/demo-artifacts.ts      sample content
+playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
 
@@ -53,9 +71,44 @@ Three rules hold it together:
 2. **States are poses.** Each state writes a flat set of numbers every frame and the engine blends them by weight, so any state can flow into any other. Hands are positions solved with inverse kinematics, which is how they can hold a prop or the edge of an HTML panel.
 3. **Everything on stage starts as an event.** The demo buttons dispatch the same `CompanionEvent`s a backend would.
 
-## Connect a real backend
+## What Claude can do here
 
-Implement `CompanionBackend` from `services/companion/types.ts` and use it in place of `createMockCompanion()` in `composables/useCompanion.ts`:
+`server/lib/agent.ts` runs Claude through the [Agent SDK](https://code.claude.com/docs/en/agent-sdk). It can read and change files inside the project, and it has tools that put things on stage:
+
+| Ask for | Mimo hands you |
+| --- | --- |
+| a screenshot | the app as it looks now, on a computer or a phone |
+| the tests | the results, from Vitest or Jest |
+| what changed | the git diff |
+| a film | a recording of the app being used, with chapters |
+| to try it yourself | the running app |
+| what it did | the steps so far |
+
+You can attach pictures, PDFs and text files.
+
+It expects a project that uses Git, Vite and Vitest. For other tools, add an `atelier.json` to the project that says how to start the app and how to get a Vitest or Jest report:
+
+```json
+{ "name": "My app", "dev": "npx next dev -p {port}", "test": "npx jest --json --outputFile={report}" }
+```
+
+If the app is already running and the tool refuses to start it twice, Mimo uses the one that runs.
+
+**Safety.** Claude has no terminal and no web access here, and files outside the project are refused. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
+
+## The voice
+
+Your voice never leaves your machine; only the text goes to Claude. The models run inside the server, through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx):
+
+- **Listening:** NVIDIA Parakeet TDT 0.6b v3, 25 European languages (CC-BY-4.0)
+- **Talking:** Supertonic 3, 31 languages (MIT)
+- **Noticing that you speak:** Silero VAD
+
+Mimo's voice, pace and patience are in `config/voice.ts`. The interface is in Dutch or English, after your browser. Mimo answers in the language you speak.
+
+## Connect another backend
+
+Implement `CompanionBackend` from `services/companion/types.ts` and choose it in `connect()` in `composables/useCompanion.ts`:
 
 ```ts
 async function* respond(request, signal) {

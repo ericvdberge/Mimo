@@ -9,6 +9,7 @@ import type { Artifact, OpenPanel } from '~/types/artifact'
 const props = defineProps<{ panel: OpenPanel; artifact: Artifact }>()
 
 const stage = useStage()
+const phrases = usePhrases()
 const { raise, putAway, toggleExpanded, pickUp } = useArtifacts()
 const element = useTemplateRef<HTMLElement>('element')
 
@@ -78,7 +79,7 @@ function onKeydown(event: KeyboardEvent) {
       class="flex h-[52px] shrink-0 touch-none items-center gap-2.5 rounded-t-[24px] pr-2.5 pl-4 select-none"
       :class="panel.expanded ? '' : dragging ? 'cursor-grabbing' : 'cursor-grab'"
       tabindex="0"
-      :aria-label="`${artifact.title}. Arrow keys move this panel.`"
+      :aria-label="phrases.ui.movable(artifact.title)"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
@@ -91,8 +92,8 @@ function onKeydown(event: KeyboardEvent) {
       <p class="min-w-0 truncate text-[13px] text-soft">{{ artifact.detail }}</p>
       <span v-if="artifact.isDemo" class="ml-auto shrink-0 rounded-full bg-mist px-2.5 py-0.5 text-[12px] text-violet" title="This is demonstration data">Sample</span>
       <div class="flex shrink-0" :class="!artifact.isDemo && 'ml-auto'">
-        <IconButton size="sm" :icon="panel.expanded ? Minimize2 : Maximize2" :label="panel.expanded ? 'Make smaller' : 'Expand'" @click="toggleExpanded(panel.id)" />
-        <IconButton size="sm" :icon="X" label="Put away" @click="putAway(panel.id)" />
+        <IconButton size="sm" :icon="panel.expanded ? Minimize2 : Maximize2" :label="panel.expanded ? phrases.ui.shrink : phrases.ui.expand" @click="toggleExpanded(panel.id)" />
+        <IconButton size="sm" :icon="X" :label="phrases.ui.putAway" @click="putAway(panel.id)" />
       </div>
     </header>
     <div class="min-h-0 flex-1 px-2 pb-2">

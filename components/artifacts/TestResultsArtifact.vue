@@ -2,6 +2,7 @@
 import { Check, Minus, X } from '@lucide/vue'
 import type { TestResultsArtifact, TestStatus } from '~/types/artifact'
 
+const phrases = usePhrases()
 const props = defineProps<{ artifact: TestResultsArtifact; expanded: boolean; settled: boolean }>()
 
 const cases = computed(() => props.artifact.data.suites.flatMap(s => s.cases))
@@ -9,7 +10,10 @@ const count = (status: TestStatus) => cases.value.filter(c => c.status === statu
 const passed = computed(() => count('passed'))
 const failed = computed(() => count('failed'))
 const skipped = computed(() => count('skipped'))
-const seconds = computed(() => (cases.value.reduce((sum, c) => sum + c.ms, 0) / 1000).toFixed(1))
+const duration = computed(() => {
+  const ms = cases.value.reduce((sum, c) => sum + c.ms, 0)
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`
+})
 
 const onlyFailed = ref(false)
 const suites = computed(() => onlyFailed.value
@@ -18,10 +22,10 @@ const suites = computed(() => onlyFailed.value
       .filter(s => s.cases.length)
   : props.artifact.data.suites)
 
-const MARK: Record<TestStatus, { icon: Component; tone: string; label: string }> = {
-  passed: { icon: Check, tone: 'bg-sage-mist text-sage', label: 'Passed' },
-  failed: { icon: X, tone: 'bg-rose-mist text-rose', label: 'Failed' },
-  skipped: { icon: Minus, tone: 'bg-ink/6 text-soft', label: 'Skipped' },
+const MARK: Record<TestStatus, { icon: Component; tone: string }> = {
+  passed: { icon: Check, tone: 'bg-sage-mist text-sage' },
+  failed: { icon: X, tone: 'bg-rose-mist text-rose' },
+  skipped: { icon: Minus, tone: 'bg-ink/6 text-soft' },
 }
 </script>
 
@@ -30,11 +34,11 @@ const MARK: Record<TestStatus, { icon: Component; tone: string; label: string }>
     <div class="px-3 pt-1">
       <div class="flex items-baseline justify-between gap-4">
         <p class="text-[24px] tracking-[-0.03em]">
-          <template v-if="failed">{{ failed }} of {{ cases.length }} failed</template>
-          <template v-else>{{ passed }} passed</template>
+          <template v-if="failed">{{ phrases.failedOf(failed, cases.length) }}</template>
+          <template v-else>{{ phrases.tally(passed, 0) }}</template>
         </p>
         <p class="text-[13px] text-soft tabular-nums">
-          <template v-if="skipped">{{ skipped }} skipped, </template>{{ seconds }}s
+          <template v-if="skipped">{{ phrases.skipped(skipped) }}, </template>{{ duration }}
         </p>
       </div>
       <div class="mt-3 flex h-1.5 gap-[3px]" aria-hidden="true">
@@ -47,7 +51,7 @@ const MARK: Record<TestStatus, { icon: Component; tone: string; label: string }>
         />
       </div>
       <button v-if="failed" type="button" class="mt-3 rounded-full px-3 py-1.5 text-[13px] transition-colors" :class="onlyFailed ? 'bg-rose-mist text-rose' : 'bg-ink/5 text-soft hover:text-ink'" :aria-pressed="onlyFailed" @click="onlyFailed = !onlyFailed">
-        Only failures
+        {{ phrases.ui.onlyFailures }}
       </button>
     </div>
 
@@ -59,7 +63,7 @@ const MARK: Record<TestStatus, { icon: Component; tone: string; label: string }>
             <div class="flex items-center gap-2.5">
               <span class="grid size-[18px] shrink-0 place-items-center rounded-full" :class="MARK[test.status].tone">
                 <component :is="MARK[test.status].icon" :size="11" :stroke-width="2.75" />
-                <span class="sr-only">{{ MARK[test.status].label }}</span>
+                <span class="sr-only">{{ phrases.ui[test.status] }}</span>
               </span>
               <span class="min-w-0 flex-1 text-[14px] leading-snug" :class="test.status === 'skipped' && 'text-soft'">{{ test.name }}</span>
               <span v-if="test.status !== 'skipped'" class="font-mono text-[12px] text-soft tabular-nums">{{ test.ms }}ms</span>

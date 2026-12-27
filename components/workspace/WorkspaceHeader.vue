@@ -2,6 +2,7 @@
 import { Settings2 } from '@lucide/vue'
 
 const workspace = useWorkspaceStore()
+const phrases = usePhrases()
 </script>
 
 <template>
@@ -11,7 +12,7 @@ const workspace = useWorkspaceStore()
       <ConnectionStatus />
       <IconButton
         :icon="Settings2"
-        label="Settings"
+        :label="phrases.ui.settings"
         :active="workspace.popover === 'settings'"
         :aria-expanded="workspace.popover === 'settings'"
         @click="workspace.togglePopover('settings')"

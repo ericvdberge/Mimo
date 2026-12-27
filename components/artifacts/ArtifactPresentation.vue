@@ -20,13 +20,18 @@ const CONTENT: Record<ArtifactType, Component> = {
 /**
  * Beside the mascot, docked panels sit behind the canvas (z 20) so its hands can
  * close over their edge. On narrow screens it peeks over the top instead, so they
- * go in front. Free panels always float above everything on stage.
+ * go in front. A free panel floats above everything on stage, until Mimo hands
+ * over something newer or another panel is touched.
  */
 const freeOrder = computed(() =>
   artifacts.panels.filter(p => p.dock === 'free').sort((a, b) => a.order - b.order).map(p => p.id),
 )
+const latestDocked = computed(() => Math.max(0, ...artifacts.panels.filter(p => p.dock !== 'free').map(p => p.order)))
 function depth(panel: OpenPanel) {
-  if (panel.dock === 'free') return 30 + Math.min(18, freeOrder.value.indexOf(panel.id))
+  if (panel.dock === 'free') {
+    if (panel.order < latestDocked.value) return layout.value?.arrangement === 'below' ? 21 : 9
+    return 30 + Math.min(18, freeOrder.value.indexOf(panel.id))
+  }
   if (layout.value?.arrangement === 'below') return 22
   return artifacts.heldId === panel.id || panel.expanded ? 12 : 10
 }

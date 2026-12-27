@@ -5,6 +5,7 @@ import type { VideoArtifact } from '~/types/artifact'
 const props = defineProps<{ artifact: VideoArtifact; expanded: boolean; settled: boolean }>()
 
 const mascot = useMascotStore()
+const phrases = usePhrases()
 const video = useTemplateRef<HTMLVideoElement>('video')
 const playing = ref(false)
 const time = ref(0)
@@ -19,6 +20,8 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 function toggle() {
   const element = video.value
   if (!element) return
+  const start = props.artifact.data.start ?? 0
+  if (element.paused && element.currentTime < start) element.currentTime = start
   if (element.paused) void element.play().catch(() => { playing.value = false })
   else element.pause()
 }
@@ -39,7 +42,7 @@ watch(() => props.settled, (settled) => {
 </script>
 
 <template>
-  <div class="group relative h-full overflow-hidden rounded-[16px] bg-[#e4ebdd]">
+  <div class="group relative h-full overflow-hidden rounded-[16px] bg-mist">
     <video
       ref="video"
       class="size-full cursor-pointer object-cover"
@@ -57,7 +60,7 @@ watch(() => props.settled, (settled) => {
       <!-- Errors land on the last source once every format has been refused. -->
       <source v-for="(source, i) in artifact.data.sources" :key="source.src" :src="source.src" :type="source.type" @error="failed = i === artifact.data.sources.length - 1">
     </video>
-    <p v-if="failed" class="absolute inset-0 grid place-items-center bg-paper/80 text-soft">This video couldn’t be loaded.</p>
+    <p v-if="failed" class="absolute inset-0 grid place-items-center bg-paper/80 text-soft">{{ phrases.ui.noVideo }}</p>
 
     <button
       v-if="!playing && !failed"

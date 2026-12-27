@@ -3,6 +3,7 @@ import { X } from '@lucide/vue'
 
 /** Everything Mimo has put away. Appears only once there is something in it. */
 const workspace = useWorkspaceStore()
+const phrases = usePhrases()
 const { pocketed, takeOut, forget } = useArtifacts()
 
 function open(id: string) {
@@ -17,7 +18,7 @@ watch(() => pocketed.value.length, (count) => {
 <template>
   <div class="relative">
     <Transition name="pop">
-      <section v-if="workspace.popover === 'pocket'" class="glass absolute bottom-14 left-0 w-[290px] origin-bottom-left rounded-[22px] p-2" aria-label="In Mimo’s pocket">
+      <section v-if="workspace.popover === 'pocket'" class="glass absolute bottom-14 left-0 w-[290px] origin-bottom-left rounded-[22px] p-2" :aria-label="phrases.ui.pocket">
         <ul class="scroll-quiet max-h-[320px] overflow-y-auto">
           <li v-for="item in pocketed" :key="item.id" class="group flex items-center rounded-2xl transition-colors hover:bg-ink/5">
             <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-2.5 pl-3 text-left" @click="open(item.id)">
@@ -25,7 +26,7 @@ watch(() => pocketed.value.length, (count) => {
               <span class="max-w-[160px] shrink-0 truncate text-[14px]">{{ item.title }}</span>
               <span class="min-w-0 truncate text-[13px] text-soft">{{ item.detail }}</span>
             </button>
-            <IconButton :icon="X" size="sm" :label="`Throw away ${item.title}`" class="mr-1.5" @click="forget(item.id)" />
+            <IconButton :icon="X" size="sm" :label="phrases.ui.throwAway(item.title)" class="mr-1.5" @click="forget(item.id)" />
           </li>
         </ul>
       </section>
@@ -38,7 +39,7 @@ watch(() => pocketed.value.length, (count) => {
         :aria-expanded="workspace.popover === 'pocket'"
         @click="workspace.togglePopover('pocket')"
       >
-        Pocket
+        {{ phrases.ui.pocket }}
         <span class="grid h-6 min-w-6 place-items-center rounded-full bg-mist px-1.5 text-[12.5px] text-violet tabular-nums">{{ pocketed.length }}</span>
       </button>
     </Transition>

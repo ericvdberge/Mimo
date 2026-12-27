@@ -2,6 +2,7 @@
 import { Check } from '@lucide/vue'
 import type { ActivityArtifact } from '~/types/artifact'
 
+const phrases = usePhrases()
 defineProps<{ artifact: ActivityArtifact; expanded: boolean; settled: boolean }>()
 </script>
 
@@ -14,7 +15,7 @@ defineProps<{ artifact: ActivityArtifact; expanded: boolean; settled: boolean }>
       <div class="min-w-0 flex-1">
         <p class="text-[14.5px] leading-snug" :class="step.status === 'queued' && 'text-soft'">{{ step.label }}</p>
         <p v-if="step.detail" class="mt-0.5 truncate font-mono text-[12px] text-soft">{{ step.detail }}</p>
-        <p v-else-if="step.status === 'active'" class="mt-0.5 text-[13px] text-violet">Working on it</p>
+        <p v-else-if="step.status === 'active'" class="mt-0.5 text-[13px] text-violet">{{ phrases.ui.working }}</p>
       </div>
       <time v-if="step.time" class="mt-0.5 text-[12.5px] text-soft tabular-nums">{{ step.time }}</time>
     </li>
