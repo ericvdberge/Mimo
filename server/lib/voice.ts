@@ -96,29 +96,38 @@ function toWav(samples: Float32Array, sampleRate: number) {
 
 /** The voice detector looks at this many samples at a time. */
 const WINDOW = 512
+const seconds = (s: number) => Math.round(s * VOICE.sampleRate)
+const LEAD = seconds(1.5)
+
+type OnText = (text: string, final: boolean) => void
 
 /**
- * Follows one spoken message. Feed it audio as it arrives: it reports the text
- * so far while someone talks, and the final text once they have been quiet for a moment.
+ * Listens for as long as the microphone is open. Feed it audio as it arrives. For
+ * every message it reports an empty text the moment someone starts to talk, then
+ * the text so far, and the final text once they have been quiet for a moment.
+ * A final text can be empty too: then it was only a noise.
  */
 export class Listener {
   private readonly audio = new Float32Array(VOICE.longest * VOICE.sampleRate)
   private length = 0
   private checked = 0
+  /** Where the current message starts, or -1 while nobody talks. */
   private start = -1
   private noticed = 0
   private lastVoice = 0
   private lastDecode = 0
-  private decoding: Promise<unknown> | null = null
-  private finished = false
+  /** Texts come out in the order things were said. */
+  private work: Promise<void> = Promise.resolve()
+  private guessing = false
+  private closed = false
 
   private constructor(
     private readonly recognizer: Awaited<ReturnType<typeof ears>>,
     private readonly vad: InstanceType<typeof sherpa.Vad>,
-    private readonly onText: (text: string, final: boolean) => void,
+    private readonly onText: OnText,
   ) {}
 
-  static async create(onText: (text: string, final: boolean) => void) {
+  static async create(onText: OnText) {
     const vad = new sherpa.Vad({
       sileroVad: { model: at('vad.onnx'), threshold: 0.5, minSilenceDuration: 0.25, minSpeechDuration: 0.15, windowSize: WINDOW, maxSpeechDuration: VOICE.longest },
       sampleRate: VOICE.sampleRate,
@@ -130,10 +139,10 @@ export class Listener {
   }
 
   feed(chunk: Int16Array) {
-    if (this.finished) return
-    const room = Math.min(chunk.length, this.audio.length - this.length)
-    for (let i = 0; i < room; i++) this.audio[this.length + i] = chunk[i]! / 32768
-    this.length += room
+    if (this.closed) return
+    if (this.length + chunk.length > this.audio.length) this.finish()
+    for (let i = 0; i < chunk.length; i++) this.audio[this.length + i] = chunk[i]! / 32768
+    this.length += chunk.length
 
     while (this.length - this.checked >= WINDOW) {
       this.vad.acceptWaveform(this.audio.slice(this.checked, this.checked + WINDOW))
@@ -142,44 +151,61 @@ export class Listener {
       if (!this.vad.isDetected()) continue
       if (this.start < 0) {
         // It can miss a soft or short first word, so keep a good bit of what came before.
-        this.start = Math.max(0, this.checked - this.seconds(1.5))
-        this.noticed = this.checked
+        this.start = Math.max(0, this.checked - LEAD)
+        this.noticed = this.lastDecode = this.checked
+        this.work = this.work.then(() => this.tell('', false))
       }
       this.lastVoice = this.checked
     }
 
-    const quiet = this.checked - this.lastVoice
-    if (this.start < 0) {
-      if (this.checked > this.seconds(VOICE.patience)) void this.finish()
-    }
-    else if (quiet > this.seconds(VOICE.pause) || this.length >= this.audio.length) void this.finish()
+    if (this.start < 0) this.forget()
+    else if (this.checked - this.lastVoice > seconds(VOICE.pause)) this.finish()
     // Half a word is often taken for another language, so the first guess waits for a little more.
-    else if (!this.decoding && this.length - this.noticed > this.seconds(0.9) && this.length - this.lastDecode > this.seconds(0.4)) void this.decode(false)
+    else if (!this.guessing && this.length - this.noticed > seconds(0.9) && this.length - this.lastDecode > seconds(0.4)) this.guess()
   }
 
-  /** Ends the message now, with whatever has been said. */
-  async finish() {
-    if (this.finished) return
-    this.finished = true
-    await this.decoding
-    if (this.start < 0) this.onText('', true)
-    else await this.decode(true)
+  /** Ends the current message now, with whatever has been said. What comes after it is a new one. */
+  finish() {
+    if (this.start >= 0) void this.decode(true)
+    this.start = -1
+    this.length = this.checked = 0
+    this.vad.reset()
   }
 
-  cancel() {
-    this.finished = true
+  close() {
+    this.closed = true
   }
 
-  private readonly seconds = (s: number) => Math.round(s * VOICE.sampleRate)
+  /** While nobody talks, only the last moment is kept. */
+  private forget() {
+    if (this.checked < 2 * LEAD) return
+    const old = this.checked - LEAD
+    this.audio.copyWithin(0, old, this.length)
+    this.length -= old
+    this.checked -= old
+  }
 
-  private async decode(final: boolean) {
+  private guess() {
     this.lastDecode = this.length
-    const stream = this.recognizer.createStream()
-    stream.acceptWaveform({ samples: this.audio.slice(this.start, this.length), sampleRate: VOICE.sampleRate })
-    const work = this.recognizer.decodeAsync(stream)
-    this.decoding = work
-    const { text } = await work
-    this.decoding = null
-    if (final || (text.trim() && !this.finished)) this.onText(text.trim(), final)
+    this.guessing = true
+    void this.decode(false).then(() => { this.guessing = false })
+  }
+
+  private decode(final: boolean) {
+    const samples = this.audio.slice(this.start, this.length)
+    return (this.work = this.work.then(async () => {
+      if (this.closed) return
+      const stream = this.recognizer.createStream()
+      stream.acceptWaveform({ samples, sampleRate: VOICE.sampleRate })
+      const text = await this.recognizer.decodeAsync(stream).then(result => result.text.trim(), (error) => {
+        console.error(error)
+        return ''
+      })
+      if (text || final) this.tell(text, final)
+    }))
+  }
+
+  private tell(text: string, final: boolean) {
+    if (!this.closed) this.onText(text, final)
   }
 }

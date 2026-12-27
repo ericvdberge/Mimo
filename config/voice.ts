@@ -13,8 +13,6 @@ export const VOICE = {
   sampleRate: 16_000,
   /** Seconds of quiet that mean you have finished talking. */
   pause: 0.9,
-  /** Seconds to wait for a first word. */
-  patience: 8,
   /** Longest single message, in seconds. */
   longest: 60,
 }

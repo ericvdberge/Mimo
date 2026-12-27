@@ -34,7 +34,7 @@ function onTap(event: PointerEvent) {
   workspace.popover = null
   if (!overHead(event)) return
   stage.engine?.boop()
-  if (workspace.busy || workspace.listening) return
+  if (workspace.busy || workspace.hearing) return
   workspace.say(GREETINGS[taps++ % GREETINGS.length]!)
   if (taps % 4 === 0) setState('SUCCESS')
   else if (mascot.state !== 'PRESENTING') rest()

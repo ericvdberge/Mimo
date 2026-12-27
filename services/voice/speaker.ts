@@ -15,6 +15,14 @@ export class Speaker {
     if (this.context.state === 'suspended') void this.context.resume()
   }
 
+  /** Whether the browser lets this page use sound yet. */
+  async unlocked() {
+    this.prime()
+    // Without permission, resuming never finishes.
+    await Promise.race([this.context!.resume(), new Promise(resolve => setTimeout(resolve, 200))])
+    return this.context!.state === 'running'
+  }
+
   /** Resolves when everything said so far has been heard. */
   get quiet() {
     return this.queue

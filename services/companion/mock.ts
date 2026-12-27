@@ -1,6 +1,6 @@
 import { createDemoArtifact, FAILING_TESTS } from '~/data/demo-artifacts'
 import type { ArtifactType } from '~/types/artifact'
-import type { CompanionBackend, CompanionEvent, Listen } from './types'
+import type { CompanionBackend, CompanionEvent, Ears } from './types'
 
 /** Resolves after `ms`, or rejects as soon as the signal aborts. */
 function pause(ms: number, signal: AbortSignal) {
@@ -98,13 +98,24 @@ export function createMockCompanion(): CompanionBackend {
   return { respond }
 }
 
-/** Stands in for the microphone when no speech recognition is installed. */
-export const listenToSample: Listen = async function* (signal) {
-  await pause(900, signal)
-  const words = TRANSCRIPT.split(' ')
-  for (let i = 1; i <= words.length; i++) {
-    yield words.slice(0, i).join(' ')
-    await pause(190 + (i % 3) * 80, signal)
+/** Stands in for the microphone when no speech recognition is installed. Says one sentence, then stops. */
+export function createSampleEars(): Ears {
+  let finished = false
+
+  return {
+    async* hear(signal) {
+      finished = false
+      yield { text: '', final: false }
+      await pause(900, signal)
+      const words = TRANSCRIPT.split(' ')
+      let said = 0
+      while (said < words.length && !finished) {
+        yield { text: words.slice(0, ++said).join(' '), final: false }
+        await pause(190 + (said % 3) * 80, signal)
+      }
+      if (!finished) await pause(600, signal)
+      yield { text: words.slice(0, said).join(' '), final: true }
+    },
+    finish: () => { finished = true },
   }
-  await pause(600, signal)
 }

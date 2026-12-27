@@ -1,17 +1,29 @@
 import { createClaudeCompanion } from '~/services/companion/claude'
-import { createMockCompanion, listenToSample } from '~/services/companion/mock'
-import type { CompanionBackend, CompanionEvent, CompanionStatus, Listen } from '~/services/companion/types'
-import { listen, MicrophoneError } from '~/services/voice/listen'
+import { createMockCompanion, createSampleEars } from '~/services/companion/mock'
+import type { CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard } from '~/services/companion/types'
+import { createEars, MicrophoneError } from '~/services/voice/listen'
 import { Speaker } from '~/services/voice/speaker'
+import { isEcho, isHum } from '~/utils/hearing'
 import { guessLanguage } from '~/utils/phrases'
 
 let backend: CompanionBackend = createMockCompanion()
-let ears: Listen = listenToSample
+let ears: Ears = createSampleEars()
 const speaker = import.meta.client ? new Speaker() : null
 let turn: AbortController | null = null
 let ear: AbortController | null = null
 /** Progress that came in while Mimo was talking. It would cut the sentence short, so it waits. */
 let aside: string | null = null
+/** What Mimo is saying out loud, or said last. */
+let said = ''
+/** True when Mimo talked during the message being heard, so it may have heard itself. */
+let overlap = false
+/** The request Mimo is still thinking about, before anything has come of it. */
+let unanswered: Pick<CompanionRequest, 'text' | 'attachments'> | null = null
+/** That same request, if you went on talking while Mimo was still thinking about it. */
+let firstHalf: Pick<CompanionRequest, 'text' | 'attachments'> | null = null
+
+/** Remembers across visits that the microphone was left on. */
+const MICROPHONE = 'mimo-microphone'
 
 /** Runs a conversation and turns what comes back into things that happen on stage. */
 export function useCompanion() {
@@ -28,7 +40,7 @@ export function useCompanion() {
     const status = await $fetch<CompanionStatus>('/api/companion').catch(() => null)
     if (status?.voice) {
       workspace.voice = true
-      ears = listen
+      ears = createEars()
     }
     if (status?.companion === 'claude') {
       backend = createClaudeCompanion()
@@ -36,6 +48,25 @@ export function useCompanion() {
       workspace.connection = 'connected'
     }
     else workspace.connection = 'demo'
+    if (workspace.voice && localStorage.getItem(MICROPHONE)) await resumeListening()
+  }
+
+  /** The microphone was on last time. Browsers may want a click or a key press first, and until then Mimo hears nothing. */
+  async function resumeListening() {
+    if (await speaker?.unlocked()) return void startListening()
+    workspace.say(phrases.value.wake, 'greeting')
+    const waiting = new AbortController()
+    const onTouch = async (event: Event) => {
+      // Enter on a button is about to click it as well.
+      if (event.type === 'keydown' && (event.target as HTMLElement).closest('button')) return
+      if (!workspace.listening && !(await speaker?.unlocked())) return
+      if (waiting.signal.aborted) return
+      waiting.abort()
+      if (workspace.listening) return
+      workspace.say(phrases.value.open)
+      void startListening()
+    }
+    for (const type of ['click', 'keydown']) window.addEventListener(type, onTouch, { signal: waiting.signal })
   }
 
   /** Every event goes through here, whether it came from a backend or a demo button. */
@@ -75,15 +106,21 @@ export function useCompanion() {
     const mine = turn
     await speaker.quiet
     if (mine !== turn) return
+    // It does not talk over you.
+    if (workspace.hearing) {
+      workspace.say(text)
+      return
+    }
+    said = workspace.speaking ? `${said} ${text}` : text
     workspace.speaking = true
     // Sentence by sentence: the first is heard sooner, and the caption keeps up with the voice.
     const spoken = guessLanguage(text, language.value)
     const sentences = [...new Intl.Segmenter(spoken, { granularity: 'sentence' }).segment(text)].map(s => s.segment.trim()).filter(Boolean)
-    let said = speaker.quiet
-    for (const sentence of sentences) said = speaker.say(sentence, spoken, () => workspace.say(sentence))
-    void said.then(() => {
+    let end = speaker.quiet
+    for (const sentence of sentences) end = speaker.say(sentence, spoken, () => workspace.say(sentence))
+    void end.then(() => {
       // Something newer may have started talking in the meantime.
-      if (speaker.quiet !== said) return
+      if (speaker.quiet !== end) return
       workspace.speaking = false
       if (aside && workspace.busy) workspace.say(aside, 'activity')
       aside = null
@@ -99,16 +136,23 @@ export function useCompanion() {
   function cancel() {
     turn?.abort(new DOMException('Cancelled', 'AbortError'))
     turn = null
+    unanswered = null
     workspace.busy = false
     hush()
   }
 
   async function send(spoken = false) {
-    const text = workspace.draft.trim()
-    const { attachments } = workspace
+    let text = workspace.draft.trim()
+    let { attachments } = workspace
     if (!text && !attachments.length) return
-    stopListening()
+    // You paused to think and went on. Both halves are one request.
+    if (spoken && firstHalf) {
+      text = `${firstHalf.text} ${text}`
+      attachments = [...firstHalf.attachments, ...attachments]
+    }
     cancel()
+    unanswered = { text, attachments }
+    workspace.hearing = false
     // Sound has to be unlocked while this is still a click.
     if (workspace.voice) speaker?.prime()
 
@@ -126,6 +170,7 @@ export function useCompanion() {
       let hands: Promise<void> = Promise.resolve()
       for await (const event of backend.respond({ text, attachments, spoken, language: language.value }, controller.signal)) {
         if (controller.signal.aborted) return
+        if (event.type === 'say' || event.type === 'present' || (event.type === 'state' && event.state === 'WORKING')) unanswered = null
         if (event.type === 'present') {
           await hands
           if (controller.signal.aborted) return
@@ -144,6 +189,7 @@ export function useCompanion() {
     } finally {
       if (turn === controller) {
         turn = null
+        unanswered = null
         workspace.busy = false
       }
     }
@@ -156,54 +202,86 @@ export function useCompanion() {
     rest()
   }
 
-  /** Listens until the user has finished, then sends what they said. */
+  /** Opens the microphone and keeps it open. Whatever is said is sent as soon as it has been said. */
   async function startListening() {
-    cancel()
-    release()
     if (workspace.voice) speaker?.prime()
-    const controller = (ear = new AbortController())
+    const { signal } = (ear = new AbortController())
     workspace.listening = true
-    workspace.draft = ''
-    workspace.say(phrases.value.listening)
-    setState('LISTENING')
     try {
-      for await (const words of ears(controller.signal)) {
-        if (controller.signal.aborted) return
-        workspace.draft = words
-      }
-      if (controller.signal.aborted) return
-      if (workspace.draft) {
+      for await (const heard of ears.hear(signal)) {
+        if (signal.aborted) return
+        if (!follow(heard)) continue
         // A beat, so you can see what was understood.
         await new Promise(resolve => setTimeout(resolve, 350))
-        if (!controller.signal.aborted) await send(true)
+        if (signal.aborted) return
+        void send(true)
       }
-      else stopListening(phrases.value.heardNothing)
+      workspace.listening = false
     } catch (error) {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       console.error(error)
       stopListening(error instanceof MicrophoneError ? phrases.value.noMicrophone : phrases.value.failed)
     }
   }
 
+  /** Takes in what was heard so far. Returns true once there is a message to send. */
+  function follow({ text, final }: Heard) {
+    if (workspace.speaking) overlap = true
+    // What you are typing comes first.
+    const typing = !!workspace.draft && !workspace.hearing
+    const meant = !typing && !isHum(text) && !(overlap && isEcho(text, said))
+    if (final) overlap = false
+
+    if (meant) {
+      if (workspace.speaking) hush()
+      if (!workspace.hearing) firstHalf = unanswered
+      if (!workspace.busy && mascot.state !== 'LISTENING') {
+        release()
+        setState('LISTENING')
+      }
+      workspace.hearing = true
+      workspace.draft = text
+    }
+    // Someone starts to talk. Mimo looks up before it knows what they say.
+    else if (!text && !final && !typing && !workspace.busy && !workspace.speaking && mascot.state === 'IDLE') setState('LISTENING')
+    else if (final) {
+      if (workspace.hearing) workspace.draft = ''
+      stopHearing()
+    }
+    return meant && final
+  }
+
+  function stopHearing() {
+    workspace.hearing = false
+    if (!workspace.busy && mascot.state === 'LISTENING') rest()
+  }
+
+  /** Closes the microphone. What was said but not sent stays in the input. */
   function stopListening(reason?: string) {
-    if (!workspace.listening) return
     ear?.abort(new DOMException('Stopped', 'AbortError'))
     ear = null
+    overlap = false
     workspace.listening = false
-    if (reason ?? !workspace.draft) workspace.say(reason ?? phrases.value.ready)
-    rest()
+    localStorage.removeItem(MICROPHONE)
+    stopHearing()
+    if (reason) workspace.say(reason)
+    else if (!workspace.busy && !workspace.speaking) workspace.say(phrases.value.ready)
+  }
+
+  function toggleListening() {
+    if (workspace.listening) return stopListening()
+    if (workspace.voice) localStorage.setItem(MICROPHONE, 'on')
+    workspace.draft = ''
+    if (!workspace.busy && !workspace.speaking) workspace.say(workspace.voice ? phrases.value.open : phrases.value.listening)
+    void startListening()
   }
 
   return {
     connect,
     dispatch,
-    send,
+    /** Sends what is in the input. While you are still talking it takes that as the end of your message. */
+    send: () => (workspace.hearing ? ears.finish() : send()),
     stop,
-    toggleListening: () => {
-      if (!workspace.listening) return startListening()
-      // Pressing it again means "that was it".
-      if (workspace.draft) return send(true)
-      stopListening()
-    },
+    toggleListening,
   }
 }
