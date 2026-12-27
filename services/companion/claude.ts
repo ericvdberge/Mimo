@@ -9,8 +9,8 @@ const toBase64 = (file: File) => new Promise<string>((resolve, reject) => {
 
 const pack = ({ name, file }: Attachment) => toBase64(file).then(data => ({ name, type: file.type, data }))
 
-/** Claude, by way of this app's own server. The conversation carries on from one request to the next. */
-export function createClaudeCompanion(): CompanionBackend {
+/** Claude, by way of this app's own server. It works in one project, and the conversation carries on from one request to the next. */
+export function createClaudeCompanion(project: string): CompanionBackend {
   let session: string | undefined
 
   return {
@@ -18,7 +18,7 @@ export function createClaudeCompanion(): CompanionBackend {
       const response = await fetch('/api/companion/respond', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text, spoken, language, session, attachments: await Promise.all(attachments.map(pack)) }),
+        body: JSON.stringify({ project, text, spoken, language, session, attachments: await Promise.all(attachments.map(pack)) }),
         signal,
       })
       if (!response.ok || !response.body) throw new Error(`The companion answered with ${response.status}`)

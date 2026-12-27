@@ -7,6 +7,7 @@ import type { Artifact, OpenPanel, PanelDock } from '~/types/artifact'
  * they change every frame and belong to the Stage.
  */
 export const useArtifactsStore = defineStore('artifacts', () => {
+  const workspace = useWorkspaceStore()
   const items = ref<Artifact[]>([])
   const panels = ref<OpenPanel[]>([])
   /** The panel in the mascot's hands. */
@@ -14,7 +15,9 @@ export const useArtifactsStore = defineStore('artifacts', () => {
   const topOrder = ref(1)
 
   const byId = computed(() => new Map(items.value.map(item => [item.id, item])))
-  const stowed = computed(() => items.value.filter(item => !panels.value.some(p => p.id === item.id)))
+  /** Every project has its own things in the drawers. Samples are always there. */
+  const stowed = computed(() => items.value.filter(item =>
+    !panels.value.some(p => p.id === item.id) && (!item.project || item.project === workspace.project?.id)))
 
   const panel = (id: string) => panels.value.find(p => p.id === id)
 
@@ -42,6 +45,11 @@ export const useArtifactsStore = defineStore('artifacts', () => {
     items.value = items.value.filter(item => item.id !== id)
   }
 
+  /** Throws away everything that belongs to a project. */
+  function forgetProject(project: string) {
+    items.value = items.value.filter(item => item.project !== project)
+  }
+
   function setDock(id: string, dock: PanelDock) {
     const target = panel(id)
     if (target) target.dock = dock
@@ -56,5 +64,5 @@ export const useArtifactsStore = defineStore('artifacts', () => {
     if (target && target.order !== topOrder.value) target.order = ++topOrder.value
   }
 
-  return { items, panels, heldId, byId, stowed, panel, add, open, close, forget, setDock, setExpanded, raise }
+  return { items, panels, heldId, byId, stowed, panel, add, open, close, forget, forgetProject, setDock, setExpanded, raise }
 })

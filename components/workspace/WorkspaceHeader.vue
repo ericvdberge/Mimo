@@ -18,6 +18,9 @@ const phrases = usePhrases()
         @click="workspace.togglePopover('settings')"
       />
       <Transition name="pop">
+        <ProjectPicker v-if="workspace.popover === 'projects'" class="absolute top-12 right-0 origin-top-right" />
+      </Transition>
+      <Transition name="pop">
         <SettingsPanel v-if="workspace.popover === 'settings'" class="absolute top-12 right-0 origin-top-right" />
       </Transition>
     </div>

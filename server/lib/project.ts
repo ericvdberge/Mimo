@@ -36,7 +36,7 @@ function plainEnvironment() {
   return Object.fromEntries(keep.flatMap(key => (process.env[key] ? [[key, process.env[key]!]] : [])))
 }
 
-/** The folder the companion works in. */
+/** A folder the companion works in. `projects.ts` keeps track of which ones there are. */
 export class Project {
   readonly root: string
   readonly name: string
@@ -178,10 +178,3 @@ function freePort() {
     })
   })
 }
-
-let project: Project | undefined
-
-export function useProject() {
-  return (project ??= new Project(useRuntimeConfig().companionProject || '.playground'))
-}
-export const stopProject = () => project?.stop()

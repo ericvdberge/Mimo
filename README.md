@@ -35,7 +35,19 @@ cp .env.example .env
 npm run dev
 ```
 
-Put an API key from [platform.claude.com](https://platform.claude.com) in `.env`. Usage is billed to that account. Then switch on the microphone and say what you need. Mimo starts on `.playground`, a tea timer with a bug in it. To work on something of your own, set `NUXT_COMPANION_PROJECT` to its folder.
+Put an API key from [platform.claude.com](https://platform.claude.com) in `.env`. Usage is billed to that account. Then switch on the microphone and say what you need. Mimo starts on `.playground`, a tea timer with a bug in it.
+
+### Your own projects
+
+At the top right you see which project Mimo works in. Press the name to switch, or choose **Open a folder** to add one from your machine. You can paste a path there too.
+
+- Every project has its own conversation, its own drawers and its own running app, so you can go back and carry on. Reloading the page starts new conversations.
+- Mimo does one thing at a time. To have it work on two projects at once, open a second tab and choose the other project there. Keep the microphone on in only one of them, or both will hear you.
+- Taking a project off the list changes nothing in its folder. The list is in `.data/projects.json`.
+
+The practice project is always on the list. To put another folder in its place, set `NUXT_COMPANION_PROJECT` in `.env`.
+
+### Other ways to run it
 
 You can also install one part: `npm run setup voice`, `browser` or `playground`. Speech works without Claude too.
 
@@ -64,16 +76,16 @@ config/
 components/
   mascot/                   scene, model, animator, controller
   artifacts/                presentation layer, glass panel, one component per artifact type
-  workspace/                header, input, caption, drawers, settings, demo controls
+  workspace/                header, projects, input, caption, drawers, settings, demo controls
   ui/                       small shared controls
-composables/                useMascot, useMascotAnimation, useArtifacts, usePresentation, useCompanion, useStage
+composables/                useMascot, useMascotAnimation, useArtifacts, usePresentation, useCompanion, useProjects, useStage
 stores/                     mascot, artifacts, workspace (Pinia)
 services/
   companion/                backend interface, with Claude and the sample data behind it
   voice/                    microphone, speaker, and how loud each of them is
 server/
-  api/                      status, conversation, speech and media
-  lib/                      Claude, its stage tools, the project, the browser, the voice models
+  api/                      status, conversation, projects, speech and media
+  lib/                      Claude, its stage tools, the projects, the browser, the voice models
 lib/
   mascot/                   parts, rig, poses, IK, springs, props, animation engine (plain Three.js)
   presentation/             GSAP choreography, one act per artifact type
@@ -112,7 +124,7 @@ It expects a project that uses Git, Vite and Vitest. For other tools, add an `at
 
 If the app is already running and the tool refuses to start it twice, Mimo uses the one that runs.
 
-**Safety.** Claude has no terminal and no web access here, and files outside the project are refused. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
+**Safety.** Claude has no terminal and no web access here, and files outside the project are refused. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
 
 ## The voice
 

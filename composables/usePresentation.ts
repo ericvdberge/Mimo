@@ -213,6 +213,14 @@ export function usePresentation() {
     if (!artifacts.panels.length && !workspace.busy) workspace.say(phrases.value.stowed)
   }
 
+  /** Puts everything away at once, such as when the work moves to another project. */
+  async function clearStage() {
+    const away = artifacts.panels.map(p => p.id).map(id => putAway(id, true))
+    relayout()
+    await Promise.all(away)
+    if (!artifacts.panels.length && !workspace.busy && !workspace.hearing) rest()
+  }
+
   function bringBack(id: string) {
     artifacts.raise(id)
   }
@@ -283,7 +291,7 @@ export function usePresentation() {
     return true
   }
 
-  return { layout, present, putAway, takeOut, toggleExpanded, pickUp, relayout, release }
+  return { layout, present, putAway, clearStage, takeOut, toggleExpanded, pickUp, relayout, release }
 }
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))

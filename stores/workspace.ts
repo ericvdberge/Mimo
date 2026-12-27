@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { Attachment, ChatMessage } from '~/services/companion/types'
+import type { Attachment, ChatMessage, ProjectInfo } from '~/services/companion/types'
 
 export type ConnectionState = 'demo' | 'connecting' | 'connected' | 'offline'
 
@@ -15,8 +15,9 @@ export interface Caption {
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const connection = ref<ConnectionState>('connecting')
-  /** The project the companion works in, once it is connected. */
-  const project = ref<string | null>(null)
+  /** The projects the companion knows, once it is connected, and the one this page is about. */
+  const projects = ref<ProjectInfo[]>([])
+  const project = ref<ProjectInfo | null>(null)
   /** True when this machine can listen and talk for real. */
   const voice = ref(false)
   const speech = ref<SpeechPreference>('reply')
@@ -33,7 +34,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const busy = ref(false)
   const caption = ref<Caption>({ id: 0, text: usePhrases().value.greeting, tone: 'greeting' })
   /** Only one popover is open at a time. */
-  const popover = ref<'settings' | 'demo' | 'drawers' | null>(null)
+  const popover = ref<'settings' | 'projects' | 'demo' | 'drawers' | null>(null)
 
   const lastRequest = computed(() => messages.value.findLast(m => m.role === 'user') ?? null)
 
@@ -51,6 +52,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   return {
-    connection, project, voice, speech, speaking, messages, draft, attachments, listening, hearing, busy, caption, popover, lastRequest, say, log, togglePopover,
+    connection, projects, project, voice, speech, speaking, messages, draft, attachments, listening, hearing, busy, caption, popover, lastRequest, say, log, togglePopover,
   }
 })
