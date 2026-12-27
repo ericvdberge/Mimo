@@ -25,7 +25,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const messages = ref<ChatMessage[]>([])
   const draft = ref('')
   const attachments = ref<Attachment[]>([])
+  /** True while the microphone is open. */
   const listening = ref(false)
+  /** True while the draft is filling up with what you are saying. */
+  const hearing = ref(false)
   /** True while the companion is working through a request. */
   const busy = ref(false)
   const caption = ref<Caption>({ id: 0, text: usePhrases().value.greeting, tone: 'greeting' })
@@ -48,6 +51,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   return {
-    connection, project, voice, speech, speaking, messages, draft, attachments, listening, busy, caption, popover, lastRequest, say, log, togglePopover,
+    connection, project, voice, speech, speaking, messages, draft, attachments, listening, hearing, busy, caption, popover, lastRequest, say, log, togglePopover,
   }
 })

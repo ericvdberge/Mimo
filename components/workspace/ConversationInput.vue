@@ -9,10 +9,10 @@ const { send, stop, toggleListening } = useCompanion()
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 const picker = useTemplateRef<HTMLInputElement>('picker')
 
-const canSend = computed(() => !workspace.listening && (workspace.draft.trim().length > 0 || workspace.attachments.length > 0))
+const canSend = computed(() => workspace.draft.trim().length > 0 || workspace.attachments.length > 0)
 const canStop = computed(() => (workspace.busy || workspace.speaking) && !canSend.value)
 const placeholder = computed(() => (workspace.listening ? phrases.value.listening : phrases.value.placeholder))
-const micLabel = computed(() => (workspace.listening ? phrases.value.ui.doneTalking : workspace.voice ? phrases.value.ui.talk : phrases.value.ui.talkSimulated))
+const micLabel = computed(() => (workspace.listening ? phrases.value.ui.stopListening : workspace.voice ? phrases.value.ui.talk : phrases.value.ui.talkSimulated))
 
 /** The bars follow your voice. Written straight to the element, once per frame. */
 const wave = useTemplateRef<HTMLElement>('wave')
@@ -85,7 +85,7 @@ function removeAttachment(id: string) {
           rows="1"
           class="min-w-0 flex-1 resize-none bg-transparent px-2 py-[8.5px] text-[16px] leading-[23px] outline-none placeholder:text-faint"
           :placeholder="placeholder"
-          :readonly="workspace.listening"
+          :readonly="workspace.hearing"
           :aria-label="phrases.ui.message"
           @keydown="onKeydown"
         />

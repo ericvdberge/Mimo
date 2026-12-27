@@ -21,7 +21,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Put an API key from [platform.claude.com](https://platform.claude.com) in `.env`. Usage is billed to that account. Then press the microphone and say what you need. Mimo starts on `.playground`, a tea timer with a bug in it. To work on something of your own, set `NUXT_COMPANION_PROJECT` to its folder.
+Put an API key from [platform.claude.com](https://platform.claude.com) in `.env`. Usage is billed to that account. Then switch on the microphone and say what you need. Mimo starts on `.playground`, a tea timer with a bug in it. To work on something of your own, set `NUXT_COMPANION_PROJECT` to its folder.
 
 You can also install one part: `npm run setup voice`, `browser` or `playground`. Speech works without Claude too.
 
@@ -30,7 +30,7 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
 ## Try it
 
 - Type a request and press Enter. Words like *diff*, *tests*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
-- Press the microphone for a simulated transcript, or to really talk if the voice is installed. Stop talking and it sends itself. Press it while Mimo speaks to interrupt.
+- Switch on the microphone and just talk. It stays on: Mimo looks up when you start, answers when you stop, and goes on listening. Talk through its answer to interrupt. Without the voice installed you get one simulated sentence instead.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
 - Drag a panel by its title bar, or focus the title bar and use the arrow keys. Double-click it to expand.
 - Put a panel away and it goes back into its drawer. **Drawers**, bottom left, lists what is in there and takes it out again. Pictures and films live in the top one, changes and tests in the middle, the running app and the notes at the bottom.
@@ -98,13 +98,17 @@ If the app is already running and the tool refuses to start it twice, Mimo uses 
 
 ## The voice
 
-Your voice never leaves your machine; only the text goes to Claude. The models run inside the server, through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx):
+Your voice never leaves your machine; only the text goes to Claude. While the microphone is on, that means everything it understands, also when you were talking to someone else, and every message is a request that is billed. Press the microphone again to switch it off. The models run inside the server, through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx):
 
 - **Listening:** NVIDIA Parakeet TDT 0.6b v3, 25 European languages (CC-BY-4.0)
 - **Talking:** Supertonic 3, 31 languages (MIT)
 - **Noticing that you speak:** Silero VAD
 
-Mimo's voice, pace and patience are in `config/voice.ts`. The interface is in Dutch or English, after your browser. Mimo answers in the language you speak.
+Between messages only the last few seconds of sound are kept, in memory. Coughs, keys and a bare "hm" are ignored, and so is Mimo's own voice coming back through the speakers. If you pause to think and go on before Mimo has started, both halves count as one request. While there is something you typed in the input, speech is ignored.
+
+The microphone is still on the next time you open the page. Some browsers want one click first; Mimo asks for it.
+
+Mimo's voice and pace, and how long a pause ends your message, are in `config/voice.ts`. The interface is in Dutch or English, after your browser. Mimo answers in the language you speak.
 
 ## Connect another backend
 

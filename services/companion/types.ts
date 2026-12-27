@@ -54,5 +54,17 @@ export interface CompanionBackend {
   respond: (request: CompanionRequest, signal: AbortSignal) => AsyncIterable<CompanionEvent>
 }
 
-/** Yields the words so far, growing as the user speaks, and ends when they stop. */
-export type Listen = (signal: AbortSignal) => AsyncIterable<string>
+/** What was heard. An empty text means someone started to talk or, when final, that it was only a noise. */
+export interface Heard {
+  text: string
+  /** They stopped talking, so this is the whole message. */
+  final: boolean
+}
+
+/** Something that can listen. The sample one lives in `mock.ts`, the real one in `services/voice/listen.ts`. */
+export interface Ears {
+  /** Yields the words so far, growing as the user speaks. The real one goes on to the next message until aborted. */
+  hear: (signal: AbortSignal) => AsyncIterable<Heard>
+  /** Ends the current message now, without waiting for a pause. */
+  finish: () => void
+}

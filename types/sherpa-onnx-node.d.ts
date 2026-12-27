@@ -20,6 +20,7 @@ declare module 'sherpa-onnx-node' {
       isDetected: () => boolean
       isEmpty: () => boolean
       pop: () => void
+      reset: () => void
     }
   }
   export default sherpa
