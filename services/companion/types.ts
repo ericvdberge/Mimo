@@ -24,11 +24,31 @@ export interface CompanionRequest {
   language: string
 }
 
+/** A folder on this machine that Mimo works in. */
+export interface ProjectInfo {
+  id: string
+  name: string
+  /** Where it is, for showing. */
+  folder: string
+  /** Set in `.env`, so it cannot be taken off the list. */
+  fixed: boolean
+}
+
+/** What `GET /api/projects/folders` reports. */
+export interface FolderListing {
+  path: string
+  name: string
+  /** One folder up, or null at the top of a disk. */
+  parent: string | null
+  /** `project` marks the ones that look like a project. */
+  folders: { name: string; path: string; project: boolean }[]
+}
+
 /** What `GET /api/companion` reports. */
 export interface CompanionStatus {
   companion: 'claude' | 'demo'
-  /** The project it works in. */
-  project?: string
+  /** The projects it can work in. The first one is where it starts. */
+  projects: ProjectInfo[]
   /** Whether speech is installed on this machine. */
   voice: boolean
 }

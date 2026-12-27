@@ -2,7 +2,7 @@ import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import type { CompanionEvent } from '~/services/companion/types'
 import { phrasesFor } from '~/utils/phrases'
-import { useProject } from './project'
+import type { Project } from './project'
 import { createStageTools, type Journal, note } from './stage-tools'
 
 export const Turn = z.object({
@@ -10,6 +10,8 @@ export const Turn = z.object({
   /** Two letters. Used for Mimo's own lines; Claude follows the language it is spoken to in. */
   language: z.string().regex(/^[a-z]{2}$/).default('en'),
   spoken: z.boolean().default(false),
+  /** Which project it is about, by id. */
+  project: z.string(),
   /** Continues an earlier conversation. */
   session: z.string().uuid().optional(),
   attachments: z.array(z.object({ name: z.string(), type: z.string(), data: z.string().base64() })).max(8).default([]),
@@ -57,8 +59,7 @@ const journals = new Map<string, Journal>()
 const plain = (text: string) => text.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim()
 
 /** Runs one request to the end, reporting everything that should happen on stage along the way. */
-export async function runTurn(turn: Turn, emit: (event: CompanionEvent) => void, signal: AbortSignal) {
-  const project = useProject()
+export async function runTurn(turn: Turn, project: Project, emit: (event: CompanionEvent) => void, signal: AbortSignal) {
   const { companionModel } = useRuntimeConfig()
   const { doing, done } = phrasesFor(turn.language)
   const journal = (turn.session && journals.get(turn.session)) || []
@@ -83,7 +84,7 @@ export async function runTurn(turn: Turn, emit: (event: CompanionEvent) => void,
         systemPrompt: { type: 'preset', preset: 'claude_code', append: CHARACTER },
         // Files in the project and the stage. No shell, no web, nobody else's servers.
         tools: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
-        mcpServers: { stage: createStageTools({ project, language: turn.language, journal, emit, signal }) },
+        mcpServers: { stage: createStageTools({ project, projectId: turn.project, language: turn.language, journal, emit, signal }) },
         strictMcpConfig: true,
         settingSources: ['project'],
         permissionMode: 'acceptEdits',

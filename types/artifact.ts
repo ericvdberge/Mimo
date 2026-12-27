@@ -17,6 +17,8 @@ interface ArtifactBase<T extends ArtifactType, D> {
   detail?: string
   /** True for sample content. The panel labels it so nobody mistakes it for real output. */
   isDemo: boolean
+  /** The project it belongs to, by id. Samples belong to none. */
+  project?: string
   data: D
 }
 

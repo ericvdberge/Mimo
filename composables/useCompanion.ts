@@ -1,6 +1,6 @@
 import { createClaudeCompanion } from '~/services/companion/claude'
 import { createMockCompanion, createSampleEars } from '~/services/companion/mock'
-import type { CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard } from '~/services/companion/types'
+import type { CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard, ProjectInfo } from '~/services/companion/types'
 import { createEars, MicrophoneError } from '~/services/voice/listen'
 import { Speaker } from '~/services/voice/speaker'
 import { isEcho, isHum } from '~/utils/hearing'
@@ -8,6 +8,8 @@ import { guessLanguage } from '~/utils/phrases'
 
 let backend: CompanionBackend = createMockCompanion()
 let ears: Ears = createSampleEars()
+/** One conversation per project, so you can go back and carry on where you were. */
+const conversations = new Map<string, CompanionBackend>()
 const speaker = import.meta.client ? new Speaker() : null
 let turn: AbortController | null = null
 let ear: AbortController | null = null
@@ -24,6 +26,8 @@ let firstHalf: Pick<CompanionRequest, 'text' | 'attachments'> | null = null
 
 /** Remembers across visits that the microphone was left on. */
 const MICROPHONE = 'mimo-microphone'
+/** Remembers the project: for this tab, and the last one for a new tab. */
+const PROJECT = 'mimo-project'
 
 /** Runs a conversation and turns what comes back into things that happen on stage. */
 export function useCompanion() {
@@ -32,7 +36,7 @@ export function useCompanion() {
   const language = useLanguage()
   const phrases = usePhrases()
   const { setState, rest } = useMascot()
-  const { present, release } = usePresentation()
+  const { present, release, clearStage } = usePresentation()
 
   /** Finds out who is there. Without a server, or a companion set up on it, the samples stay. */
   async function connect() {
@@ -43,12 +47,34 @@ export function useCompanion() {
       ears = createEars()
     }
     if (status?.companion === 'claude') {
-      backend = createClaudeCompanion()
-      workspace.project = status.project ?? null
+      workspace.projects = status.projects
+      const last = sessionStorage.getItem(PROJECT) ?? localStorage.getItem(PROJECT)
+      const project = status.projects.find(({ id }) => id === last) ?? status.projects[0]
+      if (project) workIn(project)
       workspace.connection = 'connected'
     }
     else workspace.connection = 'demo'
     if (workspace.voice && localStorage.getItem(MICROPHONE)) await resumeListening()
+  }
+
+  function workIn(project: ProjectInfo) {
+    backend = conversations.get(project.id) ?? createClaudeCompanion(project.id)
+    conversations.set(project.id, backend)
+    workspace.project = project
+    sessionStorage.setItem(PROJECT, project.id)
+    localStorage.setItem(PROJECT, project.id)
+  }
+
+  /** Goes over to another project. What is on stage goes into the drawers of the one it belongs to. */
+  function switchProject(project: ProjectInfo) {
+    // Leaving halfway through a change would stop it there.
+    if (workspace.busy || project.id === workspace.project?.id) return
+    hush()
+    said = ''
+    workspace.messages = []
+    void clearStage()
+    workIn(project)
+    workspace.say(phrases.value.switched(project.name))
   }
 
   /** The microphone was on last time. Browsers may want a click or a key press first, and until then Mimo hears nothing. */
@@ -145,6 +171,11 @@ export function useCompanion() {
     let text = workspace.draft.trim()
     let { attachments } = workspace
     if (!text && !attachments.length) return
+    if (workspace.connection === 'connected' && !workspace.project) {
+      workspace.popover = 'projects'
+      workspace.say(phrases.value.noProject)
+      return
+    }
     // You paused to think and went on. Both halves are one request.
     if (spoken && firstHalf) {
       text = `${firstHalf.text} ${text}`
@@ -279,6 +310,7 @@ export function useCompanion() {
   return {
     connect,
     dispatch,
+    switchProject,
     /** Sends what is in the input. While you are still talking it takes that as the end of your message. */
     send: () => (workspace.hearing ? ears.finish() : send()),
     stop,
