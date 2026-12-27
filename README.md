@@ -1,6 +1,20 @@
-# Mimo
+<p align="center">
+  <img src="docs/banner.webp" width="100%" alt="Mimo, a small robot made from a green chest of drawers, proudly holding up a photo of the app it just made">
+</p>
+
+<p align="center">
+  <a href="#run-it">Run it</a> ·
+  <a href="#try-it">Try it</a> ·
+  <a href="#what-claude-can-do-here">What Claude can do</a> ·
+  <a href="#the-voice">The voice</a> ·
+  <a href="#how-it-fits-together">How it fits together</a>
+</p>
 
 **atelier** is a workspace with a companion in it. Mimo is a small robot made from an old chest of drawers, on one wheel. It listens, thinks, works, and then takes what it made out of a drawer and hands it to you: a video, a diff, a screenshot, a test run. What it hands you are real, interactive panels.
+
+<p align="center">
+  <img src="docs/screenshot.webp" width="100%" alt="The atelier workspace: a git diff on the left, Mimo in the middle, and in its hands a running app where someone is watering a fern">
+</p>
 
 Out of the box it runs on sample data. Connect Claude and it works on a real project, and with the voice installed you can simply talk to it.
 
@@ -28,6 +42,10 @@ You can also install one part: `npm run setup voice`, `browser` or `playground`.
 For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
 
 ## Try it
+
+<p align="center">
+  <img src="docs/steps.webp" width="100%" alt="Mimo in five poses: it listens, thinks, works, opens a drawer and hands over a finished test report">
+</p>
 
 - Type a request and press Enter. Words like *diff*, *tests*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
 - Switch on the microphone and just talk. It stays on: Mimo looks up when you start, answers when you stop, and goes on listening. Talk through its answer to interrupt. Without the voice installed you get one simulated sentence instead.
