@@ -1,0 +1,95 @@
+export const ARTIFACT_TYPES = [
+  'video',
+  'git-diff',
+  'screenshot',
+  'test-results',
+  'live-preview',
+  'activity',
+] as const
+
+export type ArtifactType = (typeof ARTIFACT_TYPES)[number]
+
+interface ArtifactBase<T extends ArtifactType, D> {
+  id: string
+  type: T
+  title: string
+  /** One short line of context, shown next to the title. */
+  detail?: string
+  /** True for sample content. The panel labels it so nobody mistakes it for real output. */
+  isDemo: boolean
+  data: D
+}
+
+export interface VideoData {
+  /** In order of preference; the browser plays the first one it can. */
+  sources: { src: string; type: string }[]
+  poster?: string
+  chapters: { at: number; label: string }[]
+  /** Seconds to skip at the beginning, such as a page still loading. */
+  start?: number
+}
+
+export interface GitDiffData {
+  branch: string
+  message: string
+  /** A plain unified diff, exactly as `git diff` prints it. */
+  patch: string
+}
+
+export interface ScreenshotData {
+  src: string
+  alt: string
+  width: number
+  height: number
+}
+
+export type TestStatus = 'passed' | 'failed' | 'skipped'
+
+export interface TestCase {
+  name: string
+  status: TestStatus
+  ms: number
+  error?: string
+}
+
+export interface TestResultsData {
+  command: string
+  suites: { file: string; cases: TestCase[] }[]
+}
+
+export interface LivePreviewData {
+  src: string
+  /** What the address line shows. */
+  label: string
+}
+
+export interface ActivityData {
+  steps: { label: string; detail?: string; status: 'done' | 'active' | 'queued'; time?: string }[]
+}
+
+export type VideoArtifact = ArtifactBase<'video', VideoData>
+export type GitDiffArtifact = ArtifactBase<'git-diff', GitDiffData>
+export type ScreenshotArtifact = ArtifactBase<'screenshot', ScreenshotData>
+export type TestResultsArtifact = ArtifactBase<'test-results', TestResultsData>
+export type LivePreviewArtifact = ArtifactBase<'live-preview', LivePreviewData>
+export type ActivityArtifact = ArtifactBase<'activity', ActivityData>
+
+export type Artifact =
+  | VideoArtifact
+  | GitDiffArtifact
+  | ScreenshotArtifact
+  | TestResultsArtifact
+  | LivePreviewArtifact
+  | ActivityArtifact
+
+/** Where a panel lives: beside the mascot, or wherever the user dragged it. */
+export type PanelDock = 'right' | 'left' | 'free'
+
+export interface OpenPanel {
+  id: string
+  dock: PanelDock
+  expanded: boolean
+  /** Paint order among free panels. Higher is closer. */
+  order: number
+  phase: 'entering' | 'open' | 'leaving'
+}

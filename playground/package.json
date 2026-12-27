@@ -1,0 +1,20 @@
+{
+  "name": "theetijd",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Een theetimer die laat zien hoe sterk je thee al is.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/young-serif": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.0"
+  }
+}

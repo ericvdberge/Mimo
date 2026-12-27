@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moss</title>
+<link rel="stylesheet" href="font.css">
+<style>
+  :root { --leaf: #24402f; --moss: #5d8265; --pale: #e4ebdd; --card: #f3f6ee; --clay: #c2694a; --water: #a9cfd0; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    background: var(--pale); color: var(--leaf);
+    display: flex; flex-direction: column; gap: clamp(14px, 3.4vh, 32px);
+    padding: clamp(18px, 4.4vw, 48px); padding-bottom: clamp(16px, 3vw, 36px);
+    -webkit-font-smoothing: antialiased;
+  }
+  header { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+  h1 { font-size: clamp(25px, 5vw, 52px); font-weight: 560; letter-spacing: -0.045em; line-height: 1; text-wrap: balance; }
+  .mark { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 10px; color: var(--moss); }
+  .day { font-size: 15px; color: #4d6a56; white-space: nowrap; }
+  ul { list-style: none; padding: 0; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(10px, 1.6vw, 20px); }
+  li { position: relative; overflow: hidden; border-radius: 26px; background: var(--card); display: flex; flex-direction: column; min-height: 0; isolation: isolate; }
+  .fill { position: absolute; inset: 0; z-index: -1; transform: translateY(calc(100% - var(--level, 0) * 100%)); }
+  .fill svg { position: absolute; bottom: calc(100% - 1px); left: 0; width: 200%; height: 14px; fill: var(--water); animation: drift 3.2s linear infinite; }
+  .fill::after { content: ''; position: absolute; inset: 0; background: var(--water); }
+  @keyframes drift { to { transform: translateX(-50%); } }
+  .plant { flex: 1; min-height: 0; width: 100%; display: block; transform-origin: 50% 100%; transition: transform .9s cubic-bezier(.2, 1.4, .4, 1); }
+  li.thirsty .plant { transform: scaleY(.955) rotate(-1.4deg); }
+  .foot { padding: 0 clamp(12px, 1.6vw, 20px) clamp(12px, 1.6vw, 20px); }
+  h2 { font-size: clamp(16px, 1.9vw, 21px); font-weight: 580; letter-spacing: -0.03em; }
+  .note { font-size: clamp(12.5px, 1.35vw, 14.5px); color: #4d6a56; margin: 2px 0 12px; }
+  button {
+    font: inherit; font-size: clamp(13px, 1.4vw, 15px); font-weight: 560; letter-spacing: -0.01em; width: 100%; padding: 11px 8px; border: 0; border-radius: 99px;
+    background: var(--leaf); color: #f3f6ee; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; transition: background .25s, transform .25s, color .25s;
+  }
+  button:active, button.on { transform: scale(.97); background: #37604a; }
+  button:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
+  li.done button { background: transparent; color: var(--leaf); box-shadow: inset 0 0 0 1.5px rgb(36 64 47 / .28); }
+  @media (max-width: 480px) {
+    body { height: auto; min-height: 100%; }
+    ul { grid-template-columns: 1fr; }
+    li { flex-direction: row; align-items: center; height: 158px; }
+    .plant { width: 42%; height: 100%; flex: none; }
+    .foot { flex: 1; padding: 14px 16px 14px 4px; }
+    .day { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .fill svg { animation: none; } .plant { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div><p class="mark">Moss</p><h1 id="title" aria-live="polite"></h1></div>
+  <p class="day">Thursday morning</p>
+</header>
+<ul id="shelf"></ul>
+<script>
+  const plants = [
+    { name: 'Fern', room: 'Bathroom shelf', goal: .62, next: 'Sunday', draw: fern },
+    { name: 'Snake plant', room: 'By the desk', goal: .4, next: 'in two weeks', draw: snake },
+    { name: 'Pothos', room: 'Kitchen window', goal: .52, next: 'Tuesday', draw: pothos },
+  ]
+  const pot = (c, d) => `<path d="M68 176h64l-7 46q-1 8-9 8H84q-8 0-9-8z" fill="${c}"/><rect x="63" y="166" width="74" height="15" rx="6" fill="${d}"/>`
+
+  function leaf(x, y, length, width, angle, color) {
+    return `<path transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angle.toFixed(1)})" d="M0 0C${width} ${-length * .3} ${width * .8} ${-length * .8} 0 ${-length}C${-width * .8} ${-length * .8} ${-width} ${-length * .3} 0 0" fill="${color}"/>`
+  }
+  function fern() {
+    let out = ''
+    const fronds = [[-74, -58, '#4b7455'], [76, -52, '#4b7455'], [-56, -104, '#5f8c66'], [58, -100, '#5f8c66'], [-24, -132, '#3f6a4b'], [28, -128, '#6f9b73'], [2, -140, '#527f5b']]
+    for (const [dx, dy, color] of fronds) {
+      const cx = dx * .3, cy = dy * 1.18
+      const at = t => [100 + 2 * (1 - t) * t * cx + t * t * dx, 168 + 2 * (1 - t) * t * cy + t * t * dy]
+      const [ex, ey] = at(1), [mx, my] = [100 + cx, 168 + cy]
+      out += `<path d="M100 168Q${mx} ${my} ${ex} ${ey}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>`
+      for (let i = 2; i <= 13; i++) {
+        const t = i / 13, [x, y] = at(t), [px, py] = at(t - .02)
+        const heading = Math.atan2(y - py, x - px) * 180 / Math.PI + 90, size = 22 * Math.sin(Math.PI * (.2 + t * .72))
+        out += leaf(x, y, size, size * .3, heading - 58, color) + leaf(x, y, size, size * .3, heading + 58, color)
+      }
+    }
+    return out + pot('#c2694a', '#cf7a5a')
+  }
+  function snake() {
+    let out = ''
+    for (const [x, h, tilt, w, color] of [[88, 118, -13, 13, '#5f8c66'], [112, 124, 12, 13, '#5f8c66'], [95, 150, -5, 14, '#3f6a4b'], [107, 140, 6, 14, '#4b7455'], [100, 104, 1, 13, '#7fa67f']]) {
+      out += leaf(x, 172, h, w, tilt, '#b7c79a') + leaf(x, 172, h - 5, w * .74, tilt, color)
+    }
+    return out + pot('#e9e2d2', '#f5efe2')
+  }
+  function pothos() {
+    let out = ''
+    const vines = [[-46, 40, '#5f8c66'], [48, 26, '#5f8c66'], [-40, -46, '#4b7455'], [38, -58, '#6f9b73'], [-4, -86, '#3f6a4b']]
+    for (const [dx, dy, color] of vines) {
+      const cx = dx * .7, cy = dy > 0 ? -58 : dy * .7
+      const at = t => [100 + 2 * (1 - t) * t * cx + t * t * dx, 168 + 2 * (1 - t) * t * cy + t * t * dy]
+      out += `<path d="M100 168Q${100 + cx} ${168 + cy} ${100 + dx} ${168 + dy}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>`
+      for (let i = 1; i <= 3; i++) {
+        const [x, y] = at(.28 + i * .24), side = i % 2 ? 1 : -1, turn = side * 46 + dx * .5, s = 1.22 - i * .1
+        out += `<path transform="translate(${x} ${y}) rotate(${turn}) scale(${s})" d="M0 2C-10-6-22-10-20-24C-18-36-4-35 0-26C4-35 18-36 20-24C22-10 10-6 0 2" fill="${i === 2 ? '#86ad82' : color}"/>`
+      }
+    }
+    return out + pot('#8a9f9b', '#9bb0ab')
+  }
+
+  const shelf = document.getElementById('shelf'), title = document.getElementById('title')
+  const words = ['All watered. Lovely.', 'One plant is thirsty', 'Two plants are thirsty', 'Three plants are thirsty']
+  const headline = () => { title.textContent = words[plants.filter(p => !p.done).length] }
+
+  for (const plant of plants) {
+    const card = document.createElement('li')
+    card.className = 'thirsty'
+    card.innerHTML = `<div class="fill"><svg viewBox="0 0 200 14" preserveAspectRatio="none"><path d="M0 14V7Q25 0 50 7T100 7T150 7T200 7V14Z"/></svg></div>
+      <svg class="plant" viewBox="0 0 200 236" aria-hidden="true">${plant.draw()}</svg>
+      <div class="foot"><h2>${plant.name}</h2><p class="note">${plant.room}</p><button type="button">Hold to water</button></div>`
+    const button = card.querySelector('button'), note = card.querySelector('.note')
+    let level = 0, last = 0, frame = 0
+    const show = () => card.style.setProperty('--level', level.toFixed(3))
+    const pour = now => {
+      level = Math.min(plant.goal * 1.15, level + (now - last) / 1000 * .3); last = now; show()
+      button.textContent = level < plant.goal * .82 ? 'Pouring' : 'Let go, that’s plenty'
+      frame = requestAnimationFrame(pour)
+    }
+    const start = () => { if (frame) return; if (plant.done) { plant.done = false; level = 0; show(); note.textContent = plant.room; button.textContent = 'Hold to water'; card.className = 'thirsty'; headline(); return }
+      button.classList.add('on'); last = performance.now(); frame = requestAnimationFrame(pour) }
+    const stop = () => {
+      if (!frame) return
+      cancelAnimationFrame(frame); frame = 0; button.classList.remove('on')
+      if (level < plant.goal * .5) { const from = level, t0 = performance.now(); const drain = now => { const k = Math.min(1, (now - t0) / 350); level = from * (1 - k); show(); if (k < 1 && !frame) requestAnimationFrame(drain) }; requestAnimationFrame(drain); button.textContent = 'Hold a little longer'; return }
+      plant.done = true; card.className = 'done'; note.textContent = `Watered, back ${plant.next}`; button.textContent = 'Undo'; headline()
+    }
+    button.addEventListener('pointerdown', e => { button.setPointerCapture(e.pointerId); start() })
+    button.addEventListener('pointerup', stop); button.addEventListener('pointercancel', stop)
+    button.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start() } })
+    button.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') stop() })
+    shelf.append(card)
+  }
+  headline()
+</script>
+</body>
+</html>
