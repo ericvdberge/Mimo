@@ -54,6 +54,8 @@ export interface CompanionStatus {
   projects: ProjectInfo[]
   /** Whether speech is installed on this machine. */
   voice: boolean
+  /** Whether it can recognize hands. */
+  gestures: boolean
 }
 
 /**

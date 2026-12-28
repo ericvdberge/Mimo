@@ -19,6 +19,7 @@
     "@fontsource-variable/geist-mono": "^6.0.0",
     "@fontsource-variable/hanken-grotesk": "^6.0.0",
     "@lucide/vue": "^1.96.0",
+    "@mediapipe/tasks-vision": "0.10.35",
     "@pinia/nuxt": "^1.0.4",
     "@tresjs/core": "^5.13.0",
     "gsap": "^3.15.1",

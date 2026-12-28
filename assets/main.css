@@ -50,6 +50,12 @@
   }
 
   ::selection { background: #d9cff3; }
+
+  /* What a hand in front of the camera is pointing at. There is no :hover for that. */
+  [data-aimed] {
+    outline: 2px solid var(--color-violet);
+    outline-offset: 2px;
+  }
 }
 
 @layer components {

@@ -22,6 +22,8 @@ let aside: string | null = null
 let said = ''
 /** True when Mimo talked during the message being heard, so it may have heard itself. */
 let overlap = false
+/** True while what you say goes into the comment you are writing. */
+let dictating = false
 /** The request Mimo is still thinking about, before anything has come of it. */
 let unanswered: Pick<CompanionRequest, 'text' | 'attachments'> | null = null
 /** That same request, if you went on talking while Mimo was still thinking about it. */
@@ -42,6 +44,7 @@ export function useCompanion() {
   const walk = useWalk()
   const language = useLanguage()
   const phrases = usePhrases()
+  const note = useNote()
   const { setState, rest } = useMascot()
   const { present, release, clearStage } = usePresentation()
 
@@ -59,6 +62,7 @@ export function useCompanion() {
       workspace.voice = true
       ears = createEars()
     }
+    workspace.gestures = !!status?.gestures
     if (status?.companion === 'claude') {
       workspace.projects = status.projects
       const last = sessionStorage.getItem(PROJECT) ?? localStorage.getItem(PROJECT)
@@ -327,8 +331,21 @@ export function useCompanion() {
     if (workspace.speaking) overlap = true
     // What you are typing comes first.
     const typing = !!workspace.draft && !workspace.hearing
-    const meant = !typing && !isHum(text) && !(overlap && isEcho(text, said))
+    const words = !isHum(text) && !(overlap && isEcho(text, said))
+    const meant = !typing && words
     if (final) overlap = false
+
+    // With a comment open, that is what you are talking about. If it closes halfway, the rest is not a message to Mimo.
+    if (words && note.value && workspace.voice && !workspace.hearing) dictating = true
+    if (dictating) {
+      if (words && workspace.speaking) hush()
+      note.value?.hear(words ? text : '', final)
+      if (final) {
+        dictating = false
+        stopHearing()
+      }
+      return false
+    }
 
     if (meant) {
       if (workspace.speaking) hush()
@@ -358,7 +375,7 @@ export function useCompanion() {
   function stopListening(reason?: string) {
     ear?.abort(new DOMException('Stopped', 'AbortError'))
     ear = null
-    overlap = false
+    overlap = dictating = false
     workspace.listening = false
     localStorage.removeItem(MICROPHONE)
     stopHearing()

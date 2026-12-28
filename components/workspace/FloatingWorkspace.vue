@@ -10,6 +10,7 @@ const workspace = useWorkspaceStore()
 const stage = useStage()
 const { relayout } = usePresentation()
 const { connect } = useCompanion()
+const { stop: closeCamera } = useGestures()
 
 /** Without a canvas there is no render loop, so the panels borrow GSAP's. */
 function fallbackTick() {
@@ -36,6 +37,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
+  if (workspace.watching) closeCamera()
   gsap.ticker.remove(fallbackTick)
   window.removeEventListener('resize', onResize)
   window.removeEventListener('keydown', onKey)
@@ -51,7 +53,10 @@ onBeforeUnmount(() => {
     <WorkspaceHeader />
 
     <footer class="pointer-events-none absolute inset-x-0 bottom-0 z-50 flex items-end justify-between gap-4 px-7 pb-7 max-lg:flex-col max-lg:items-center max-lg:gap-3 max-lg:pb-5">
-      <div class="pointer-events-auto flex flex-1 max-lg:hidden"><ArtifactDrawers /></div>
+      <div class="flex flex-1 items-end gap-3 max-lg:hidden">
+        <Transition name="pop"><HandMirror v-if="workspace.watching" class="pointer-events-auto" /></Transition>
+        <ArtifactDrawers class="pointer-events-auto" />
+      </div>
       <ConversationInput class="pointer-events-auto" />
       <div class="pointer-events-auto flex flex-1 justify-end max-lg:hidden"><DemoControls /></div>
       <div class="pointer-events-auto flex w-[min(620px,calc(100vw-32px))] justify-between lg:hidden">
@@ -59,6 +64,7 @@ onBeforeUnmount(() => {
         <DemoControls />
       </div>
     </footer>
+    <HandCursors v-if="workspace.watching" />
   </main>
 </template>
 

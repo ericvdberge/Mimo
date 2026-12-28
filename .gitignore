@@ -18,4 +18,5 @@ node_modules
 
 # Downloaded by `npm run setup`
 .voice
+.gestures
 .playground

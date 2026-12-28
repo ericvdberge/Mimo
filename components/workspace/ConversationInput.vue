@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ArrowUp, Mic, Paperclip, Square, X } from '@lucide/vue'
+import { ArrowUp, Hand, Mic, Paperclip, Square, X } from '@lucide/vue'
 
 const workspace = useWorkspaceStore()
 const stage = useStage()
 const phrases = usePhrases()
 const { send, stop, toggleListening } = useCompanion()
+const { toggle: toggleCamera } = useGestures()
 
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 const picker = useTemplateRef<HTMLInputElement>('picker')
@@ -90,6 +91,15 @@ function removeAttachment(id: string) {
           @keydown="onKeydown"
         />
 
+        <IconButton
+          v-if="workspace.gestures"
+          class="max-lg:hidden"
+          :icon="Hand"
+          :label="workspace.watching ? phrases.ui.stopWatching : phrases.ui.useHands"
+          :active="!!workspace.watching"
+          :aria-pressed="!!workspace.watching"
+          @click="toggleCamera"
+        />
         <button
           type="button"
           class="relative grid h-10 shrink-0 place-items-center rounded-full transition-[width,background-color,color] duration-300 ease-out-soft"
