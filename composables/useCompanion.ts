@@ -125,6 +125,8 @@ export function useCompanion() {
         await present(event.artifact)
         break
       case 'comment':
+        aside = null
+        if (workspace.caption.tone === 'activity') workspace.say('')
         review.answer(event)
         break
       case 'failed':

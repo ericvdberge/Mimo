@@ -22,6 +22,7 @@ export const Turn = z.object({
     line: z.number().int(),
     removed: z.boolean().default(false),
     code: z.string().optional(),
+    now: z.string().optional(),
     messages: z.array(z.object({ by: z.enum(['you', 'mimo']), text: z.string() })).min(1),
     /** The files in the diff it was placed on. */
     files: z.array(z.string()),
@@ -52,11 +53,12 @@ End with answer_comment. The changes in front of them update by themselves, so h
 
 const PICTURES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
 
-function aboutComment({ file, line, removed, code, messages }: NonNullable<Turn['comment']>) {
+function aboutComment({ file, line, removed, code, now, messages }: NonNullable<Turn['comment']>) {
   const [last, ...earlier] = messages.toReversed()
   return [
     `(comment) On your changes, at ${file}, ${removed ? `a line you took out, which was line ${line}` : `line ${line}`}:`,
     code && `> ${code}`,
+    now !== undefined && 'That line has been rewritten since they saw it.',
     earlier.length && `Said about it before:\n${earlier.reverse().map(({ by, text }) => `${by === 'you' ? 'They' : 'You'}: ${text}`).join('\n')}`,
     `They write: ${last!.text}`,
   ].filter(Boolean).join('\n\n')

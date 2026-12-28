@@ -71,6 +71,8 @@ export interface DiffSpot {
   removed?: boolean
   /** The code it is about. */
   code?: string
+  /** What stands in its place, if that line has been rewritten since. */
+  now?: string
 }
 
 export interface ReviewComment extends DiffSpot {

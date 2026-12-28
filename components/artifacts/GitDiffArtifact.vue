@@ -48,15 +48,14 @@ const threads = computed(() => {
 /** What you are writing. It stays with its line when Mimo changes the code in the meantime. */
 const writing = ref<DiffSpot | null>(null)
 const draft = ref('')
-const writingAt = computed(() => (writing.value && writing.value.file === file.value?.path ? findSpot(file.value, writing.value) : undefined))
+const writingAt = computed(() => (writing.value && writing.value.file === file.value?.path ? findSpot(file.value, writing.value)?.line : undefined))
+watch(files, () => writing.value && followSpot(files.value, writing.value))
 
 function write(line: DiffLine) {
   writing.value = spotOf(file.value!, line)
 }
 function place(text: string) {
-  const { number, moved } = writingAt.value!
-  // If the code you mean is gone, the old number still says where it was.
-  review.place(props.artifact, moved ? writing.value! : { ...writing.value!, line: number }, text)
+  review.place(props.artifact, writing.value!, text)
   draft.value = ''
   writing.value = null
 }
@@ -125,15 +124,15 @@ function onArrow(event: KeyboardEvent, step: number) {
               <code class="pr-6 font-mono whitespace-pre">{{ line.text || ' ' }}</code>
             </div>
             <!-- As wide as what you can see, also when the code runs on past it. -->
-            <div v-if="threads.has(line) || writingAt?.line === line" class="sticky left-0 w-[100cqw] space-y-2 px-3 py-2 font-sans">
+            <div v-if="threads.has(line) || writingAt === line" class="sticky left-0 w-[100cqw] space-y-2 px-3 py-2 font-sans">
               <ReviewThread v-for="comment in threads.get(line)" :key="comment.id" :comment="comment" settled class="card">
                 <p class="text-[13px] text-soft">{{ phrases.ui.remarkOn(comment.line) }}</p>
               </ReviewThread>
               <RemarkField
-                v-if="writingAt?.line === line"
+                v-if="writingAt === line"
                 v-model="draft"
                 class="card"
-                :label="phrases.ui.remarkOn(writingAt.number)"
+                :label="phrases.ui.remarkOn(writing!.line)"
                 :placeholder="phrases.ui.remarkField"
                 @submit="place"
                 @cancel="writing = null"

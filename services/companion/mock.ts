@@ -117,7 +117,6 @@ async function* handle({ id, file }: NonNullable<CompanionRequest['comment']>, l
   await pause(1500, signal)
   yield { type: 'activity', text: doing.Edit(name) }
   await pause(1900, signal)
-  yield { type: 'activity', text: '' }
   yield { type: 'comment', id, text: sampleFix, fixed: true }
 }
 

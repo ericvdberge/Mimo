@@ -104,9 +104,7 @@ export const useReviewStore = defineStore('review', () => {
   function follow(diff: GitDiffArtifact) {
     const files = parseUnifiedDiff(diff.data.patch)
     for (const comment of reviewOf(diff)?.data.comments ?? []) {
-      const file = comment.diff === diff.id && files.find(({ path }) => path === comment.file)
-      const found = file && findSpot(file, comment)
-      if (found && !found.moved) comment.line = found.number
+      if (comment.diff === diff.id) followSpot(files, comment)
     }
   }
 
