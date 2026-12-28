@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Check, Copy, Plus } from '@lucide/vue'
 import type { DiffSpot, GitDiffArtifact, ReviewComment } from '#shared/artifact'
-import type { DiffLine } from '~/composables/artifacts/diff'
-import { findSpot, followSpot, parseUnifiedDiff, spotOf } from '~/composables/artifacts/diff'
+import type { DiffLine } from '#shared/diff'
+import { findSpot, followSpot, parseUnifiedDiff, spotOf } from '#shared/diff'
 
 const props = defineProps<{ artifact: GitDiffArtifact; expanded: boolean; settled: boolean }>()
 

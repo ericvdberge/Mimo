@@ -71,6 +71,8 @@ export interface DiffSpot {
   removed?: boolean
   /** The code it is about. */
   code?: string
+  /** The code on the line above it, to tell lines apart that look the same. */
+  above?: string
   /** What stands in its place, if that line has been rewritten since. */
   now?: string
 }

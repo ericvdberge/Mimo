@@ -1,6 +1,6 @@
 import type { CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard, ProjectInfo } from '#shared/companion'
+import { parseUnifiedDiff } from '#shared/diff'
 import { guessLanguage } from '#shared/phrases'
-import { parseUnifiedDiff } from '~/composables/artifacts/diff'
 import { createClaudeCompanion } from './claude'
 import { isEcho, isHum } from './hearing'
 import { createEars, MicrophoneError } from './listen'

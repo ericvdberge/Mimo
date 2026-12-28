@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import type { DiffSpot, GitDiffArtifact, ReviewArtifact, ReviewComment } from '#shared/artifact'
 import type { CompanionEvent } from '#shared/companion'
-import { followSpot, parseUnifiedDiff } from './diff'
+import { followSpot, parseUnifiedDiff } from '#shared/diff'
 
 /**
  * The comments you leave on Mimo's work, and the queue they form. The comments

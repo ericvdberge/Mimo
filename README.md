@@ -51,7 +51,7 @@ The practice project is always on the list. To put another folder in its place, 
 
 You can also install one part: `npm run setup voice`, `browser` or `playground`. Speech works without Claude too.
 
-For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
+For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. Tests: `npm test`. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
 
 ## Try it
 
