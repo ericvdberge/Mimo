@@ -20,7 +20,8 @@ export default defineWebSocketHandler({
     const bytes = message.uint8Array()
     // An empty message is the user saying "that was it" before the pause does.
     if (!bytes.byteLength) return listener?.finish()
-    listener?.feed(new Int16Array(bytes.slice().buffer))
+    // A real copy: slicing a Node buffer keeps the whole packet, and its header would crackle in every piece.
+    listener?.feed(new Int16Array(new Uint8Array(bytes).buffer))
   },
   async close(peer) {
     const listener = listeners.get(peer.id)

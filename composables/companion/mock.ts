@@ -18,7 +18,7 @@ type Scenario = SampleType | 'failure' | 'walk'
 
 /** First match wins, so the more specific words come first. */
 const INTENTS: [RegExp, Scenario][] = [
-  [/\bpr\b|\bpull request|\breview\b.*\b(branch|\d+)\b/i, 'walk'],
+  [/\bpr\b|\bpull[ -]?request|\breview\b.*\b(branch|\d+)\b/i, 'walk'],
   [/\b(fail\w*|error\w*|broke\w*|break\w*|bugs?|wrong|crash\w*)\b/i, 'failure'],
   [/\b(reviews?|comments?|feedback|remarks?)\b/i, 'review'],
   [/\b(diffs?|code|chang\w*|commits?|patch|git)\b/i, 'git-diff'],

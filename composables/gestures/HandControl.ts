@@ -41,8 +41,9 @@ export interface Track extends Place {
   /** True once it has pointed. A hand that never did is just a hand, and does nothing. */
   live: boolean
   pinched: boolean
-  /** Thumb and finger touch, whether or not that means anything yet. */
+  /** Thumb and finger touch, whether or not that means anything yet, and since when. */
   touches: boolean
+  met: number
   /** 0 when open to 1 when thumb and finger touch. */
   grip: number
   /** Did its job, and has to let go before it can start on something else. */
@@ -58,9 +59,13 @@ const APART = 0.46
 const PATIENCE = 300
 const BLIND = 1000
 const DOUBT = 100
+/** The same, for a hand that holds a sign while the model has no idea what it sees. That is not the same as seeing something else. */
+const UNSURE = 300
 /** Milliseconds before a held sign starts to count, and how long it then takes. */
 const LEAD = 250
 const HOLD = 750
+/** Two hands cannot be this close, as a share of the screen. It is one hand that the model sees twice. */
+const SAME = 0.08
 /** How far a hand can wander while it holds a sign, as a share of the screen. */
 const STILL = 0.09
 /** CSS pixels a pinching hand can move and still mean a click. */
@@ -101,25 +106,34 @@ export class HandControl {
   see(hands: Reading[], now: number) {
     this.looked = now
     const free = [...this.tracks]
+    const taken: Place[] = []
     for (const hand of hands) {
       const to = { x: hand.x * this.width, y: hand.y * this.height }
-      const near = free.toSorted((a, b) => between(a.to, to) - between(b.to, to))[0]
+      if (taken.some(place => between(place, to) < this.width * SAME)) continue
+      taken.push(to)
+      // The one that already points has the first claim, or its double could take over and do nothing.
+      const away = (track: Track) => between(track.to, to) - (track.live ? this.width * SAME : 0)
+      const near = free.toSorted((a, b) => away(a) - away(b))[0]
       let track = near && between(near.to, to) < this.width * 0.35 ? near : undefined
       if (track) free.splice(free.indexOf(track), 1)
       else {
-        track = { ...to, to, pose: 'other', since: now, from: to, seen: now, sure: now, live: false, pinched: false, touches: false, grip: 0, spent: false, held: 0 }
+        track = { ...to, to, pose: 'other', since: now, from: to, seen: now, sure: now, live: false, pinched: false, touches: false, met: now, grip: 0, spent: false, held: 0 }
         this.tracks.push(track)
       }
       this.follow(track, hand, to, now)
     }
-    this.join()
+    // What is not in the picture does not touch.
+    for (const track of free) track.touches = false
+    this.join(now)
   }
 
   private follow(track: Track, hand: Reading, to: Place, now: number) {
     track.to = to
     track.seen = now
     track.grip = Math.min(1, Math.max(0, (0.75 - hand.gap) / (0.75 - TOUCH)))
-    track.touches = hand.gap < TOUCH && !hand.curled && hand.pose !== 'thumb'
+    const touches = hand.gap < TOUCH && !hand.curled && hand.pose !== 'thumb'
+    if (touches && !track.touches) track.met = now
+    track.touches = touches
     // A pinch looks like all kinds of things to the model, so while it lasts only the fingers count.
     if (track.pinched) {
       if (hand.gap > APART || hand.curled) track.pinched = track.spent = false
@@ -127,17 +141,19 @@ export class HandControl {
     }
     if (hand.pose === track.pose) track.sure = now
     // The model hesitates now and then. One picture that says otherwise means nothing.
-    else if (now - track.sure > DOUBT) Object.assign(track, { pose: hand.pose, sure: now, since: now, from: to, held: 0, spent: false })
+    else if (now - track.sure > (track.held && hand.pose === 'other' ? UNSURE : DOUBT)) Object.assign(track, { pose: hand.pose, sure: now, since: now, from: to, held: 0, spent: false })
     if (hand.pose === 'steer' && now - track.since > 120) track.live = true
   }
 
   /** Decides which touches are a pinch. */
-  private join() {
+  private join(now: number) {
     const touching = this.tracks.filter(track => track.touches)
+    // A hand that comes into view can look like anything for a picture or two.
+    const sure = touching.filter(track => track.live || now - track.met > DOUBT)
     // Once one hand points, the other may join in without pointing first.
-    if (this.tracks.some(track => track.live)) for (const track of touching) this.pinch(track).live = true
+    if (this.tracks.some(track => track.live)) for (const track of sure) this.pinch(track).live = true
     // Nobody does this with both hands by accident. They can stretch, but not click.
-    else if (touching.length === 2) for (const track of touching) this.pinch(track)
+    else if (sure.length === 2) for (const track of sure) this.pinch(track)
   }
 
   private pinch(track: Track) {

@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test'
 import { HandControl } from '../composables/gestures/HandControl.ts'
 import { readHand, type Reading, type Spot } from '../composables/gestures/reading.ts'
 
-/** What the recognizer made of seven pictures of hands. */
+/** What the recognizer made of nine pictures of hands. */
 const HANDS: Record<string, { aspect: number; gesture: string; spots: number[][]; joints: number[][] }>
   = JSON.parse(readFileSync(new URL('hands.json', import.meta.url), 'utf8'))
 const spots = (list: number[][]): Spot[] => list.map(([x, y, z]) => ({ x: x!, y: y!, z: z! }))
@@ -16,11 +16,15 @@ const read = (name: string) => {
 test('a finger that is up points, whichever way it is turned', () => {
   assert.equal(read('pointing').pose, 'steer')
   assert.equal(read('pointingAside').pose, 'steer')
+  // The other fingers are not folded all the way.
+  assert.equal(read('pointingLoosely').pose, 'steer')
   for (const name of ['thumb', 'fist', 'palm', 'pinching']) assert.notEqual(read(name).pose, 'steer', name)
 })
 
 test('a thumb and an open hand are signs', () => {
   assert.equal(read('thumb').pose, 'thumb')
+  // This fist points at the camera, so from wrist to knuckles it looks like nothing.
+  assert.equal(read('thumbAhead').pose, 'thumb')
   assert.equal(read('palm').pose, 'palm')
 })
 
@@ -182,4 +186,43 @@ test('an open hand says stop when it is raised for that, not when it was pointin
   show(500)
   show(1500, at(0.5, 0.5, PALM))
   assert.deepEqual(did, ['hover', 'leave', 'palm'])
+})
+
+test('a sign survives a moment of doubt, but not another gesture', () => {
+  show(700, at(0.5, 0.5, THUMB))
+  show(200, at(0.5, 0.5, { ...THUMB, pose: 'other' }))
+  show(300, at(0.5, 0.5, THUMB))
+  assert.equal(signs, 1)
+  show(500)
+  show(700, at(0.5, 0.5, THUMB))
+  show(200, at(0.5, 0.5, POINT))
+  show(300, at(0.5, 0.5, THUMB))
+  assert.equal(signs, 1)
+})
+
+test('one hand that is seen twice is still one hand', () => {
+  show(500, at(0.5, 0.5, POINT))
+  show(300, at(0.5, 0.5, PINCH), at(0.53, 0.55, PINCH))
+  assert.equal(control.doing, 'pinch')
+  assert.deepEqual(pulled, [])
+})
+
+test('the double of a hand does not take over from the hand that points', () => {
+  const double = { ...POINT, pose: 'other' } as const
+  show(500, at(0.5, 0.5, POINT))
+  show(80, at(0.5, 0.5, POINT), at(0.6, 0.5, double))
+  show(500, at(0.56, 0.5, double))
+  assert.equal(control.doing, 'point')
+  assert.deepEqual(did, ['hover'])
+})
+
+test('a hand that is only there for a moment does not zoom', () => {
+  show(500, at(0.5, 0.5, POINT))
+  show(80, at(0.5, 0.5, POINT), at(0.3, 0.8, PINCH))
+  show(300, at(0.5, 0.5, POINT))
+  assert.deepEqual(did, ['hover'])
+  show(80, at(0.5, 0.5, PINCH), at(0.3, 0.8, PINCH))
+  show(300, at(0.5, 0.5, PINCH))
+  assert.equal(control.doing, 'pinch')
+  assert.deepEqual(did, ['hover', 'press'])
 })
