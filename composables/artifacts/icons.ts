@@ -1,4 +1,4 @@
-import { AppWindow, Film, GitCompare, Image, ListChecks, MessageSquareText, NotebookPen } from '@lucide/vue'
+import { AppWindow, Clapperboard, Film, GitCompare, Image, Layers, ListChecks, MessageSquareText, NotebookPen } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { ArtifactType } from '#shared/artifact'
 
@@ -10,4 +10,6 @@ export const ARTIFACT_ICONS: Record<ArtifactType, Component> = {
   'review': MessageSquareText,
   'live-preview': AppWindow,
   'activity': NotebookPen,
+  'story': Clapperboard,
+  'parts': Layers,
 }

@@ -1,7 +1,7 @@
-import type { ArtifactType } from '#shared/artifact'
 import type { CompanionBackend, CompanionEvent, CompanionRequest, Ears } from '#shared/companion'
 import { phrasesFor } from '#shared/phrases'
-import { createDemoArtifact, FAILING_TESTS } from '~/composables/artifacts/demo'
+import { createDemoArtifact, FAILING_TESTS, type SampleType } from '~/composables/artifacts/demo'
+import { createDemoWalk, FIXABLE, FIXED } from '~/composables/artifacts/demo-walk'
 
 /** Resolves after `ms`, or rejects as soon as the signal aborts. */
 function pause(ms: number, signal: AbortSignal) {
@@ -14,12 +14,13 @@ function pause(ms: number, signal: AbortSignal) {
   })
 }
 
-type Scenario = ArtifactType | 'failure'
+type Scenario = SampleType | 'failure' | 'walk'
 
 /** First match wins, so the more specific words come first. */
 const INTENTS: [RegExp, Scenario][] = [
+  [/\bpr\b|\bpull request|\breview\b.*\b(branch|\d+)\b/i, 'walk'],
   [/\b(fail\w*|error\w*|broke\w*|break\w*|bugs?|wrong|crash\w*)\b/i, 'failure'],
-  [/\b(reviews?|comments?|feedback|remarks?|pr)\b/i, 'review'],
+  [/\b(reviews?|comments?|feedback|remarks?)\b/i, 'review'],
   [/\b(diffs?|code|chang\w*|commits?|patch|git)\b/i, 'git-diff'],
   [/\b(tests?|specs?|pass\w*|ci|coverage)\b/i, 'test-results'],
   [/\b(screenshots?|pictures?|images?|photos?|looks?|design)\b/i, 'screenshot'],
@@ -57,6 +58,10 @@ const SCRIPT: Record<Scenario, { steps: string[]; line: string }> = {
     steps: ['Going back over my notes'],
     line: 'Here’s what I’ve done so far.',
   },
+  'walk': {
+    steps: ['Reading 9 files', 'Working out what belongs together'],
+    line: 'First, what it’s about. How did it go before, and how does it go now?',
+  },
   'failure': {
     steps: ['Running the watering tests', 'Hmm, looking closer'],
     line: 'One test broke. The can keeps pouring after you let go.',
@@ -64,9 +69,9 @@ const SCRIPT: Record<Scenario, { steps: string[]; line: string }> = {
 }
 
 /** What Mimo says when handing over a sample. */
-export const demoLine = (type: ArtifactType) => SCRIPT[type].line
+export const demoLine = (type: SampleType | 'walk') => SCRIPT[type].line
 
-const ROTATION: ArtifactType[] = ['video', 'git-diff', 'screenshot', 'test-results', 'review', 'live-preview', 'activity']
+const ROTATION: (SampleType | 'walk')[] = ['video', 'git-diff', 'screenshot', 'test-results', 'review', 'walk', 'live-preview', 'activity']
 
 const TRANSCRIPT = 'Show me how the new watering flow feels'
 
@@ -95,6 +100,10 @@ export function createMockCompanion(): CompanionBackend {
       yield { type: 'state', state: 'ERROR' }
       return
     }
+    if (scenario === 'walk') {
+      yield { type: 'walk', walk: createDemoWalk() }
+      return
+    }
     yield { type: 'present', artifact: createDemoArtifact(scenario) }
     if (scenario === 'test-results') {
       await pause(500, signal)
@@ -105,8 +114,8 @@ export function createMockCompanion(): CompanionBackend {
   return { respond }
 }
 
-/** Goes through the motions of a comment. There is no code behind the samples, and the answer says so. */
-async function* handle({ id, file }: NonNullable<CompanionRequest['comment']>, language: string, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
+/** Goes through the motions of a comment. There is no code behind the samples, and the answer says so. One fix is written out, to show how it looks. */
+async function* handle({ id, file, title }: NonNullable<CompanionRequest['comment']>, language: string, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
   const { doing, sampleFix } = phrasesFor(language)
   const name = file.split('/').at(-1)!
 
@@ -117,7 +126,8 @@ async function* handle({ id, file }: NonNullable<CompanionRequest['comment']>, l
   await pause(1500, signal)
   yield { type: 'activity', text: doing.Edit(name) }
   await pause(1900, signal)
-  yield { type: 'comment', id, text: sampleFix, fixed: true }
+  if (title === FIXABLE) yield { type: 'comment', id, text: 'The button holds on to the pointer now, so it always hears you let go.', fixed: true, parts: FIXED }
+  else yield { type: 'comment', id, text: sampleFix, fixed: true }
 }
 
 /** Stands in for the microphone when no speech recognition is installed. Says one sentence, then stops. */

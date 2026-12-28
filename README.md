@@ -51,7 +51,7 @@ The practice project is always on the list. To put another folder in its place, 
 
 You can also install one part: `npm run setup voice`, `browser` or `playground`. Speech works without Claude too.
 
-For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
+For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. Tests: `npm test`. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
 
 ## Try it
 
@@ -59,7 +59,7 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
   <img src="docs/steps.webp" width="100%" alt="Mimo in five poses: it listens, thinks, works, opens a drawer and hands over a finished test report">
 </p>
 
-- Type a request and press Enter. Words like *diff*, *tests*, *review*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
+- Type a request and press Enter. Words like *PR 12*, *diff*, *tests*, *review*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
 - Switch on the microphone and just talk. It stays on: Mimo looks up when you start, answers when you stop, and goes on listening. Talk through its answer to interrupt. Without the voice installed you get one simulated sentence instead.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
 - Drag a panel by its title bar, or focus the title bar and use the arrow keys. Double-click it to expand.
@@ -77,12 +77,13 @@ components/                 the small shared controls, and per part:
   workspace/                header, projects, input, caption, drawers, settings, demo controls
 composables/                the language and workspace store, and per part its use* files, its stores and what they need:
   mascot/                   look, motion, rig, poses, IK, springs, props, animation engine (plain Three.js)
-  artifacts/                the stage between canvas and DOM, layout maths, GSAP choreography, diffs, reviews, sample content
+  artifacts/                the stage between canvas and DOM, layout maths, GSAP choreography, comments, going through a review, sample content
   companion/                the conversation, with Claude and the sample data behind it, projects, microphone and speaker
-shared/                     what page and server both use: types, phrases, voice settings
+shared/                     what page and server both use: types, phrases, diffs, voice settings
 server/
-  api/                      status, conversation, projects, speech and media
-  utils/                    Claude, its stage tools, the projects, the browser, the voice models
+  api/                      status, conversation, projects, reviews to GitHub, speech and media
+  utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser, the voice models
+tests/                      the diffs, and dividing them into parts
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
@@ -106,6 +107,7 @@ Three rules hold it together:
 | what changed | the git diff |
 | a film | a recording of the app being used, with chapters |
 | to try it yourself | the running app |
+| a review of a pull request or a branch | the changes, divided into parts to go through together |
 | what it did | the steps so far |
 
 You can attach pictures, PDFs and text files.
@@ -115,13 +117,30 @@ You can attach pictures, PDFs and text files.
 Click a line number in a diff and write what should be different. Your comment joins a queue, and you can go on placing more while Mimo works.
 
 - Mimo deals with one comment at a time, in the order you placed them. Each one says whether it is in line, being worked on, fixed or open.
-- **Fixed** means the project really changed: the server compares the diff from before and after, and refuses the answer otherwise. A question, or something Mimo would rather not do, stays open with its reply. Reply to put it back in line.
+- **Fixed** means the project really changed for that comment: the server compares the diff from before and after, and refuses the answer otherwise. A question, or something Mimo would rather not do, stays open with its reply. Reply to put it back in line.
 - The diff updates after every comment, and the other comments move along with their code.
 - A message you type or say goes first. The comment Mimo was on goes back in line and is picked up afterwards.
 - **Stop** holds the queue, and so does an error. Press **Continue** in the panel to go on.
 - **See all** hands you the whole list, which also lives in the middle drawer.
 
-Every comment is a request that is billed, like a message. Comments are not kept when you reload the page, and they stay on this machine: they do not go to GitHub.
+Every comment is a request that is billed, like a message. Comments are not kept when you reload the page, and they stay on this machine, unless you send them to GitHub at the end of a review.
+
+### Going through a pull request together
+
+Ask Mimo to review a pull request by number, or the branch you are on. A list of 30 changed files says little, so it hands you something else:
+
+1. **What it is about.** A short film: how it went before, and how it goes now.
+2. **The overview.** The changes as a handful of parts, each one thing that works differently now, from the screen down to the server. Every part says whether to read it closely, walk through it or skim it, and where Mimo found something.
+3. **One part at a time.** You only see the lines that belong to it, with Mimo’s notes at the lines. New lines of other parts can stand around them in grey. Leave comments as usual: Mimo takes them one by one, and lines that come in while you look light up. **Just note it** keeps a comment without asking Mimo to do anything.
+4. **Seen** ticks the part off and brings you back to the overview. If a fix changes a part you had ticked off, it asks you to look again.
+5. **What’s left** lists what is still open. Leave out what you do not agree with, and send the rest to GitHub. It arrives as a draft review that only you can see, until you submit it there.
+
+Mimo divides by line, not by file: a file that serves three purposes shows up in three parts. The server checks that every changed line is in exactly one part, and refuses the division otherwise, so nothing goes unseen. It also builds the diff of each part itself. Lock files and other generated files count as one block, with nothing to read.
+
+- Pull requests come from GitHub through the [GitHub CLI](https://cli.github.com), with the account that is logged in on this machine. Without it, Mimo can still get one with git, but without its title and without sending anything back.
+- Your folder stays as it is. If it holds the pull request, Mimo can fix things in it. If it holds something else, Mimo can only talk about the changes. Check out the branch first if you want it to change them.
+- Fixes stay uncommitted, like everything else Mimo does.
+- A large pull request takes a lot of reading, and that is billed like any other request.
 
 It expects a project that uses Git, Vite and Vitest. For other tools, add an `atelier.json` to the project that says how to start the app and how to get a Vitest or Jest report:
 
@@ -131,7 +150,7 @@ It expects a project that uses Git, Vite and Vitest. For other tools, add an `at
 
 If the app is already running and the tool refuses to start it twice, Mimo uses the one that runs.
 
-**Safety.** Claude has no terminal and no web access here, and files outside the project are refused. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
+**Safety.** Claude has no terminal and no web access here, and files outside the project are refused. For a review, the app itself runs git and the GitHub CLI: it reads the pull request, and only sends something when you press the button. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
 
 ## The voice
 

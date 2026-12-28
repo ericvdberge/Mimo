@@ -16,6 +16,8 @@ const CONTENT: Record<ArtifactType, Component> = {
   'review': defineAsyncComponent(() => import('./ReviewArtifact.vue')),
   'live-preview': defineAsyncComponent(() => import('./LivePreviewArtifact.vue')),
   'activity': defineAsyncComponent(() => import('./ActivityArtifact.vue')),
+  'story': defineAsyncComponent(() => import('./StoryArtifact.vue')),
+  'parts': defineAsyncComponent(() => import('./PartsArtifact.vue')),
 }
 
 /**

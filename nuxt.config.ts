@@ -10,7 +10,7 @@ export default defineNuxtConfig({
   components: [{ path: '~/components', pathPrefix: false }],
   // The `use*` files of every part work everywhere without an import. The rest is imported by name.
   imports: { dirs: ['composables/*/use*.ts'] },
-  typescript: { strict: true, tsConfig: { exclude: ['../playground', '../.playground', '../.voice'] } },
+  typescript: { strict: true, tsConfig: { compilerOptions: { allowImportingTsExtensions: true }, exclude: ['../playground', '../.playground', '../.voice'] } },
   ignore: ['playground/**', '.playground/**', '.voice/**'],
   /** Each of these can be set in `.env`; the README explains them. */
   runtimeConfig: {

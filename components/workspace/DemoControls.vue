@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { SlidersHorizontal } from '@lucide/vue'
-import { ARTIFACT_TYPES, type ArtifactType } from '#shared/artifact'
 import { MASCOT_STATES, type MascotState } from '#shared/mascot'
-import { createDemoArtifact } from '~/composables/artifacts/demo'
+import { createDemoArtifact, type SampleType } from '~/composables/artifacts/demo'
+import { createDemoWalk } from '~/composables/artifacts/demo-walk'
 import { ARTIFACT_ICONS } from '~/composables/artifacts/icons'
 import { demoLine } from '~/composables/companion/mock'
 
@@ -20,7 +20,7 @@ const STATE_NAMES: Record<MascotState, string> = {
   SUCCESS: 'Success',
   ERROR: 'Error',
 }
-const ARTIFACT_NAMES: Record<ArtifactType, string> = {
+const SAMPLES: Record<SampleType, string> = {
   'video': 'Video',
   'git-diff': 'Git diff',
   'screenshot': 'Screenshot',
@@ -30,7 +30,12 @@ const ARTIFACT_NAMES: Record<ArtifactType, string> = {
   'activity': 'Activity',
 }
 
-function present(type: ArtifactType) {
+function review() {
+  void dispatch({ type: 'say', text: demoLine('walk') })
+  void dispatch({ type: 'walk', walk: createDemoWalk() })
+}
+
+function present(type: SampleType) {
   void dispatch({ type: 'say', text: demoLine(type) })
   void dispatch({ type: 'present', artifact: createDemoArtifact(type) })
 }
@@ -53,14 +58,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <h2 class="mb-2.5 text-[13px] text-soft">Present a sample</h2>
         <div class="grid grid-cols-2 gap-1.5">
           <button
-            v-for="type in ARTIFACT_TYPES"
+            v-for="(name, type) in SAMPLES"
             :key="type"
             type="button"
             class="flex items-center gap-2.5 rounded-[14px] bg-ink/[0.045] px-3 py-2.5 text-left text-[14px] transition-colors hover:bg-mist"
             @click="present(type)"
           >
             <component :is="ARTIFACT_ICONS[type]" :size="16" :stroke-width="1.75" class="shrink-0 text-violet" />
-            {{ ARTIFACT_NAMES[type] }}
+            {{ name }}
+          </button>
+          <button type="button" class="flex items-center gap-2.5 rounded-[14px] bg-ink/[0.045] px-3 py-2.5 text-left text-[14px] transition-colors hover:bg-mist" @click="review">
+            <component :is="ARTIFACT_ICONS.parts" :size="16" :stroke-width="1.75" class="shrink-0 text-violet" />
+            Pull request
           </button>
         </div>
         <h2 class="mt-5 mb-2.5 text-[13px] text-soft">Mimo’s state</h2>

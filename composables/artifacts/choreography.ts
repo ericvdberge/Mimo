@@ -184,6 +184,16 @@ const ACTS: Record<ArtifactType, Act> = {
       .to(a.prop, { open: 1, duration: 0.55, ease: 'bounce.out' }, 'ready')
       .addLabel('done', 'ready+=0.5')
   },
+
+  /** The same small screen as a video. */
+  'story'(tl, a, t) {
+    ACTS.video(tl, a, t)
+  },
+
+  /** Unrolls the overview like a map. */
+  'parts'(tl, a, t) {
+    ACTS.activity(tl, a, t)
+  },
 }
 
 /** Puts the HTML panel exactly over the prop, so the swap is a change of material, not of place. */
@@ -213,6 +223,8 @@ const UNFOLD: Record<ArtifactType, { rx: number; ry: number }> = {
   'review': { rx: 0, ry: -24 },
   'live-preview': { rx: 0, ry: 24 },
   'activity': { rx: -58, ry: 0 },
+  'story': { rx: 0, ry: 0 },
+  'parts': { rx: -58, ry: 0 },
 }
 
 /** The full performance: the act for this kind of artifact, the offer, and the handover to HTML. */

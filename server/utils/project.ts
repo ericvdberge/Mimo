@@ -57,9 +57,11 @@ export class Project {
     return inside.startsWith('..') || isAbsolute(inside) ? null : inside.replaceAll('\\', '/')
   }
 
-  private git(...args: string[]) {
+  git(...args: string[]) {
     return new Promise<string>((done, fail) => {
-      execFile('git', args, { cwd: this.root, maxBuffer: 32 * 1024 * 1024 }, (error, out) => {
+      // Nobody is there to type a password, so git should not ask for one.
+      const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+      execFile('git', args, { cwd: this.root, maxBuffer: 32 * 1024 * 1024, timeout: 120_000, env }, (error, out) => {
         // `--no-index` exits with 1 when there is a difference, which is the point.
         if (error && !(args.includes('--no-index') && error.code === 1)) fail(error)
         else done(out)
@@ -77,6 +79,17 @@ export class Project {
     const added = (await this.git('ls-files', '--others', '--exclude-standard', '--', ...only)).split('\n').filter(Boolean)
     const fresh = await Promise.all(added.map(path => this.git('diff', '--no-index', '--', '/dev/null', path)))
     return { branch, patch: [tracked, ...fresh].filter(Boolean).join('') }
+  }
+
+  /** Everything that is different from `base`, up to `head`, or else up to what is in the folder right now. */
+  async compare(base: string, head?: string) {
+    // Whatever someone has set for themselves, this has to come out the same.
+    const plain = ['-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false']
+    const known = await this.git(...plain, 'diff', '--relative', '-M', '--no-color', '--no-ext-diff', base, ...(head ? [head] : []))
+    if (head) return known
+    const added = (await this.git('ls-files', '-z', '--others', '--exclude-standard')).split('\0').filter(Boolean)
+    const fresh = await Promise.all(added.map(path => this.git(...plain, 'diff', '--no-color', '--no-ext-diff', '--no-index', '--', '/dev/null', path)))
+    return [known, ...fresh].filter(Boolean).join('')
   }
 
   async test(signal: AbortSignal): Promise<TestResultsData> {
