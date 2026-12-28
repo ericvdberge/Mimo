@@ -3,6 +3,7 @@ import { Check, Copy, Plus } from '@lucide/vue'
 import type { DiffSpot, GitDiffArtifact, ReviewComment } from '#shared/artifact'
 import type { DiffLine } from '#shared/diff'
 import { findSpot, followSpot, parseUnifiedDiff, spotOf } from '#shared/diff'
+import type { Stretch } from '~/composables/gestures/HandPointer'
 
 const props = defineProps<{ artifact: GitDiffArtifact; expanded: boolean; settled: boolean }>()
 
@@ -15,6 +16,20 @@ const name = (path: string) => path.split('/').at(-1)
 
 const code = useTemplateRef<HTMLElement>('code')
 watch(() => file.value?.path, () => code.value?.scrollTo({ top: 0, left: 0 }))
+
+/** How large the code is. Two hands in front of the camera change it, around the point between them. */
+const zoom = ref(1)
+function onStretch(event: CustomEvent<Stretch>) {
+  event.preventDefault()
+  const box = code.value!
+  const { factor, x, y } = event.detail
+  const next = Math.min(3, Math.max(1, zoom.value * factor))
+  const by = next / zoom.value
+  const { left, top } = box.getBoundingClientRect()
+  const to = { left: (box.scrollLeft + x - left) * by - (x - left), top: (box.scrollTop + y - top) * by - (y - top) }
+  zoom.value = next
+  void nextTick(() => box.scrollTo(to))
+}
 
 const phrases = usePhrases()
 const copied = ref(false)
@@ -143,21 +158,22 @@ function onArrow(event: KeyboardEvent, step: number) {
           <span v-if="item.isNew" class="text-[12px] text-sage">{{ phrases.ui.newFile }}</span>
         </button>
       </div>
+      <button v-if="zoom > 1" type="button" class="shrink-0 rounded-full px-2.5 py-1 text-[12.5px] text-violet tabular-nums transition-colors hover:bg-mist" :aria-label="phrases.ui.actualSize" :title="phrases.ui.actualSize" @click="zoom = 1">{{ Math.round(zoom * 100) }}%</button>
       <p class="shrink-0 px-1 font-mono text-[12px] tabular-nums">
         <span class="text-sage">+{{ totals.added }}</span>&nbsp;<span class="text-rose">&minus;{{ totals.removed }}</span>
       </p>
       <IconButton size="sm" :icon="copied ? Check : Copy" :label="copied ? phrases.ui.copied : phrases.ui.copy" @click="copy" />
     </div>
 
-    <div ref="code" class="well scroll-quiet @container min-h-0 flex-1 overflow-auto py-2 font-mono text-[12.5px] leading-[21px]" tabindex="0" :aria-label="file?.path">
+    <div ref="code" class="well scroll-quiet @container min-h-0 flex-1 overflow-auto py-2 font-mono text-[12.5px] leading-[21px]" tabindex="0" :aria-label="file?.path" @stretch="onStretch">
       <p v-if="!file" class="grid h-full place-items-center px-6 text-center font-sans text-[14px] text-soft">{{ phrases.ui.noChanges }}</p>
       <p v-else-if="emptiness" class="grid h-full place-items-center px-6 text-center font-sans text-[14px] text-balance text-soft">{{ emptiness }}</p>
-      <div v-else class="w-max min-w-full">
+      <div v-else class="w-max min-w-full" :style="{ zoom, '--zoom': zoom }">
         <p v-if="file.from" class="sticky left-0 w-fit px-4 pb-2 font-sans text-[13px] text-soft">{{ phrases.moved(file.from) }}</p>
         <section v-for="(hunk, h) in file.hunks" :key="h" :class="{ 'mt-3': h > 0 && !hunk.follows }">
           <p v-if="hunk.header && !hunk.follows" class="sticky left-0 w-fit px-4 pb-1 text-[12px] text-faint">{{ hunk.header }}</p>
           <template v-for="(line, i) in hunk.lines" :key="i">
-            <div class="line flex" :class="[line.kind, isFresh(line) && 'fresh']">
+            <div class="line flex" :class="[line.kind, isFresh(line) && 'fresh']" data-aim>
               <button
                 type="button"
                 class="gutter relative flex shrink-0 text-faint tabular-nums"
@@ -176,7 +192,7 @@ function onArrow(event: KeyboardEvent, step: number) {
               <code class="pr-6 font-mono whitespace-pre">{{ line.text || ' ' }}</code>
             </div>
             <!-- As wide as what you can see, also when the code runs on past it. -->
-            <div v-if="threads.has(line) || writingAt === line" class="sticky left-0 w-[100cqw] space-y-2 px-3 py-2 font-sans">
+            <div v-if="threads.has(line) || writingAt === line" class="sticky left-0 w-[calc(100cqw/var(--zoom))] space-y-2 px-3 py-2 font-sans">
               <ReviewThread v-for="comment in threads.get(line)" :key="comment.id" :comment="comment" settled class="card" :data-comment="comment.id">
                 <p class="text-[13px] text-soft">{{ phrases.ui.remarkOn(comment.line) }}</p>
               </ReviewThread>
@@ -213,12 +229,13 @@ function onArrow(event: KeyboardEvent, step: number) {
 <style scoped>
 .card { max-width: 620px; border-radius: 14px; background: var(--color-paper); padding: 12px 14px; box-shadow: 0 0 0 1px rgb(84 66 104 / 0.09), 0 2px 8px -3px rgb(84 66 104 / 0.14); }
 .plus { opacity: 0; transition: opacity 0.12s; }
-.line:hover .plus, .gutter:focus-visible .plus { opacity: 1; }
+.line:hover .plus, .line[data-aimed] .plus, .gutter:focus-visible .plus { opacity: 1; }
 .line.add { background: rgb(79 138 98 / 0.12); }
 .line.add .sign { color: var(--color-sage); }
 .line.remove { background: rgb(180 86 79 / 0.1); }
 .line.remove .sign { color: var(--color-rose); }
 .line.remove code { color: var(--color-soft); }
+.line[data-aimed] { outline: none; background: var(--color-mist); }
 .line.fresh { box-shadow: inset 3px 0 0 var(--color-sage); background: rgb(79 138 98 / 0.2); animation: fresh 2.6s ease-out; }
 @keyframes fresh { from { background: rgb(79 138 98 / 0.5); } }
 @media (prefers-reduced-motion: reduce) { .line.fresh { animation: none; } }

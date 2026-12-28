@@ -29,9 +29,11 @@ export default defineNuxtConfig({
   vite: {
     plugins: [tailwindcss()],
     optimizeDeps: {
-      include: ['three', 'three/addons/geometries/RoundedBoxGeometry.js', 'three/addons/environments/RoomEnvironment.js', '@tresjs/core', 'gsap', '@lucide/vue'],
+      include: ['three', 'three/addons/geometries/RoundedBoxGeometry.js', 'three/addons/environments/RoomEnvironment.js', '@tresjs/core', 'gsap', '@lucide/vue', '@mediapipe/tasks-vision', '@mediapipe/tasks-vision/vision_wasm_module_internal.js'],
     },
     build: { chunkSizeWarningLimit: 1100 },
+    // The recognizer for hands loads itself as a module.
+    worker: { format: 'es' },
     server: { watch: { ignored: ['**/.playground/**', '**/playground/**', '**/.voice/**'] } },
   },
   app: {

@@ -16,7 +16,7 @@
   <img src="docs/screenshot.webp" width="100%" alt="The atelier workspace: a git diff on the left, Mimo in the middle, and in its hands a running app where someone is watering a fern">
 </p>
 
-Out of the box it runs on sample data. Connect Claude and it works on a real project, and with the voice installed you can simply talk to it.
+Out of the box it runs on sample data. Connect Claude and it works on a real project, and with the voice installed you can simply talk to it. With a camera you can point at things too.
 
 ## Run it
 
@@ -30,7 +30,7 @@ npm run dev        # http://localhost:3000, with sample data
 ### With Claude and a voice
 
 ```bash
-npm run setup      # once: speech models (about 590 MB), a browser for screenshots, a practice project
+npm run setup      # once: speech models (about 590 MB), hand recognition (8 MB), a browser for screenshots, a practice project
 cp .env.example .env
 npm run dev
 ```
@@ -49,7 +49,7 @@ The practice project is always on the list. To put another folder in its place, 
 
 ### Other ways to run it
 
-You can also install one part: `npm run setup voice`, `browser` or `playground`. Speech works without Claude too.
+You can also install one part: `npm run setup voice`, `gestures`, `browser` or `playground`. Speech and gestures work without Claude too.
 
 For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. Tests: `npm test`. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
 
@@ -61,6 +61,7 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
 
 - Type a request and press Enter. Words like *PR 12*, *diff*, *tests*, *review*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
 - Switch on the microphone and just talk. It stays on: Mimo looks up when you start, answers when you stop, and goes on listening. Talk through its answer to interrupt. Without the voice installed you get one simulated sentence instead.
+- Press the hand next to the microphone and [use your hands](#with-your-hands): point at a line, pinch, say what should be different, and hold up a thumb.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
 - Drag a panel by its title bar, or focus the title bar and use the arrow keys. Double-click it to expand.
 - Click a line number in the diff to leave a comment. Mimo takes them one by one, also the ones you add while it is busy.
@@ -74,16 +75,18 @@ app.vue                     the single page
 components/                 the small shared controls, and per part:
   mascot/                   scene, model, animator, controller
   artifacts/                presentation layer, glass panel, one component per artifact type
+  gestures/                 the hands on the page, and the small mirror
   workspace/                header, projects, input, caption, drawers, settings, demo controls
 composables/                the language and workspace store, and per part its use* files, its stores and what they need:
   mascot/                   look, motion, rig, poses, IK, springs, props, animation engine (plain Three.js)
   artifacts/                the stage between canvas and DOM, layout maths, GSAP choreography, comments, going through a review, sample content
+  gestures/                 the camera, reading hands, and what they do to the page
   companion/                the conversation, with Claude and the sample data behind it, projects, microphone and speaker
 shared/                     what page and server both use: types, phrases, diffs, voice settings
 server/
   api/                      status, conversation, projects, reviews to GitHub, speech and media
   utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser, the voice models
-tests/                      the diffs, and dividing them into parts
+tests/                      the diffs, dividing them into parts, and gestures
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
@@ -160,11 +163,34 @@ Your voice never leaves your machine; only the text goes to Claude. While the mi
 - **Talking:** Supertonic 3, 31 languages (MIT)
 - **Noticing that you speak:** Silero VAD
 
-Between messages only the last few seconds of sound are kept, in memory. Coughs, keys and a bare "hm" are ignored, and so is Mimo's own voice coming back through the speakers. If you pause to think and go on before Mimo has started, both halves count as one request. While there is something you typed in the input, speech is ignored.
+Between messages only the last few seconds of sound are kept, in memory. Coughs, keys and a bare "hm" are ignored, and so is Mimo's own voice coming back through the speakers. If you pause to think and go on before Mimo has started, both halves count as one request. While there is something you typed in the input, speech is ignored. While you are writing a comment, what you say goes into that comment, and is not sent until you place it.
 
 The microphone is still on the next time you open the page. Some browsers want one click first; Mimo asks for it.
 
 Mimo's voice and pace, and how long a pause ends your message, are in `shared/voice.ts`. The interface is in Dutch or English, after your browser. Mimo answers in the language you speak.
+
+## With your hands
+
+Press the hand next to the microphone, allow the camera, and put up a finger. A small mirror at the bottom left shows what the camera sees. Press it for this list:
+
+| Do this | And |
+| --- | --- |
+| Put up a finger | you point at something on the page |
+| Pinch thumb and finger | you click. On a line of code, that starts a comment |
+| Pinch and move | you scroll, or move a panel by its title |
+| Pinch with both hands and pull | you zoom in on code and pictures. Other panels become large, or small again |
+| Hold up a thumb | you place the comment you are writing, or tick off the part you are reading |
+| Raise an open hand | Mimo stops what it is doing |
+
+With the microphone on as well, you can go through a review without touching anything: point at a line, pinch, say what should be different, hold up a thumb.
+
+- A hand does nothing until it has pointed, so you can move freely while you talk. A thumb and an open hand only count when you hold them up for a second, and a ring shows how far you are.
+- The camera is off until you press the button, also when it was on last time.
+- The pictures go to a worker in your browser and nowhere else, and nothing is recorded. Hands are recognized with [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) (Apache-2.0). Its version is fixed on purpose: from some later version on, the package sends usage statistics to Google.
+- The running app in a live preview is a page of its own, so hands cannot reach into it.
+- It needs a screen of at least 1024 pixels wide, a camera, and a browser with WebGL.
+
+How long a sign takes and how close a pinch has to be are at the top of `composables/gestures/HandControl.ts`.
 
 ## Connect another backend
 

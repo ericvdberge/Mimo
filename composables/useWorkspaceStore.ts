@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import type { Attachment, ChatMessage, ProjectInfo } from '#shared/companion'
+import type { Doing } from './gestures/HandControl'
 
 export type ConnectionState = 'demo' | 'connecting' | 'connected' | 'offline'
 
@@ -30,11 +31,17 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const listening = ref(false)
   /** True while the draft is filling up with what you are saying. */
   const hearing = ref(false)
+  /** True when this machine can recognize hands. */
+  const gestures = ref(false)
+  /** What the camera sees, while it is on. */
+  const watching = shallowRef<MediaStream | null>(null)
+  /** What your hands are doing. */
+  const doing = ref<Doing>(null)
   /** True while the companion is working through a request. */
   const busy = ref(false)
   const caption = ref<Caption>({ id: 0, text: usePhrases().value.greeting, tone: 'greeting' })
   /** Only one popover is open at a time. */
-  const popover = ref<'settings' | 'projects' | 'demo' | 'drawers' | null>(null)
+  const popover = ref<'settings' | 'projects' | 'demo' | 'drawers' | 'gestures' | null>(null)
 
   const lastRequest = computed(() => messages.value.findLast(m => m.role === 'user') ?? null)
 
@@ -52,6 +59,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   return {
-    connection, projects, project, voice, speech, speaking, messages, draft, attachments, listening, hearing, busy, caption, popover, lastRequest, say, log, togglePopover,
+    connection, projects, project, voice, speech, speaking, messages, draft, attachments, listening, hearing, gestures, watching, doing, busy, caption, popover, lastRequest, say, log, togglePopover,
   }
 })

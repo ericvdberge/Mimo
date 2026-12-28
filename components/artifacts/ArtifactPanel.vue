@@ -2,6 +2,7 @@
 import { Maximize2, Minimize2, X } from '@lucide/vue'
 import type { Artifact, OpenPanel } from '#shared/artifact'
 import { ARTIFACT_ICONS } from '~/composables/artifacts/icons'
+import type { Stretch } from '~/composables/gestures/HandPointer'
 
 /**
  * The glass every artifact arrives in: title, expand, put away, and drag. Its
@@ -25,7 +26,8 @@ function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
   const frame = stage.frame(props.panel.id)
   origin = { px: event.clientX, py: event.clientY, x: frame.x, y: frame.y }
-  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  // Only a real pointer can be captured. A hand sends its movements here by itself.
+  if (event.isTrusted) (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -49,6 +51,12 @@ function move(x: number, y: number) {
   const frame = stage.frame(props.panel.id)
   frame.x = Math.min(Math.max(x, 96 - frame.w), stage.width - 96)
   frame.y = Math.min(Math.max(y, 8), stage.height - 60)
+}
+
+/** Pulled apart by two hands it becomes large, pushed together small again. Unless what is in it zooms by itself. */
+function onStretch(event: CustomEvent<Stretch>) {
+  const { total } = event.detail
+  if (!event.defaultPrevented && (props.panel.expanded ? total < 0.75 : total > 1.3)) toggleExpanded(props.panel.id)
 }
 
 const NUDGE: Record<string, [number, number]> = {
@@ -75,11 +83,14 @@ function onKeydown(event: KeyboardEvent) {
     @pointerleave="stage.steady(panel.id, false)"
     @focusin="stage.steady(panel.id, true)"
     @focusout="stage.steady(panel.id, false)"
+    data-stretch
+    @stretch="onStretch"
   >
     <header
       class="flex h-[52px] shrink-0 touch-none items-center gap-2.5 rounded-t-[24px] pr-2.5 pl-4 select-none"
       :class="panel.expanded ? '' : dragging ? 'cursor-grabbing' : 'cursor-grab'"
       tabindex="0"
+      data-grab
       :aria-label="phrases.ui.movable(artifact.title)"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"

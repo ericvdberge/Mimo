@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { OpenNote } from '~/composables/artifacts/useNote'
+
 /** Where you write a comment or a reply. Enter puts it in the queue, Escape puts it away. */
 defineProps<{
   label: string
@@ -10,6 +12,7 @@ const text = defineModel<string>({ default: '' })
 const emit = defineEmits<{ submit: [text: string]; keep: [text: string]; cancel: [] }>()
 
 const phrases = usePhrases()
+const workspace = useWorkspaceStore()
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 
 function submit() {
@@ -28,6 +31,23 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+// With the microphone on you can say it, and a thumbs up places it.
+const note = useNote()
+/** What was there before the sentence you are saying now. */
+let before: string | null = null
+const mine: OpenNote = {
+  hear(words, final) {
+    before ??= text.value.trimEnd()
+    text.value = [before, words].filter(Boolean).join(' ')
+    if (final) before = null
+  },
+  ready: () => !!text.value.trim(),
+  place: submit,
+}
+const takeOver = () => { note.value = mine }
+onMounted(takeOver)
+onBeforeUnmount(() => { if (note.value === mine) note.value = null })
+
 // Focusing would otherwise scroll the code away from under the field.
 onMounted(() => {
   field.value?.focus({ preventScroll: true })
@@ -44,8 +64,9 @@ onMounted(() => {
       maxlength="4000"
       class="scroll-quiet field-sizing-content block max-h-[132px] min-h-[62px] w-full resize-none rounded-xl border border-line bg-paper px-3 py-2 text-[14.5px] leading-snug placeholder:text-faint"
       :aria-label="label"
-      :placeholder="placeholder"
+      :placeholder="workspace.listening && workspace.voice ? phrases.ui.sayIt : placeholder"
       @keydown="onKeydown"
+      @focus="takeOver"
     />
     <div class="mt-2 flex justify-end gap-1.5">
       <button type="button" class="rounded-full px-3 py-1.5 text-[13px] text-soft transition-colors hover:bg-ink/5 hover:text-ink" @click="emit('cancel')">{{ phrases.ui.cancel }}</button>
