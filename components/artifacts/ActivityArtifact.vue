@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check } from '@lucide/vue'
-import type { ActivityArtifact } from '~/types/artifact'
+import type { ActivityArtifact } from '#shared/artifact'
 
 const phrases = usePhrases()
 defineProps<{ artifact: ActivityArtifact; expanded: boolean; settled: boolean }>()

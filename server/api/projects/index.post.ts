@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { addProject } from '../../lib/projects'
 
 const Body = z.object({ path: z.string().min(1).max(4096) })
 

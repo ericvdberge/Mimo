@@ -2,7 +2,7 @@
 import { TresCanvas, type TresContext } from '@tresjs/core'
 import { NeutralToneMapping, PCFShadowMap, PMREMGenerator, SRGBColorSpace, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import type { MascotRig } from '~/lib/mascot/rig'
+import type { MascotRig } from '~/composables/mascot/rig'
 
 /** Camera, light and air around the mascot. The canvas is transparent and never takes pointer events. */
 const emit = defineEmits<{ view: []; failed: [] }>()

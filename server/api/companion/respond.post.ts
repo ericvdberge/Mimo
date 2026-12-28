@@ -1,6 +1,4 @@
-import type { CompanionEvent } from '~/services/companion/types'
-import { runTurn, Turn } from '../../lib/agent'
-import { findProject } from '../../lib/projects'
+import type { CompanionEvent } from '#shared/companion'
 
 /** Streams one turn as a line of JSON per event. Hanging up stops the work. */
 export default defineEventHandler(async (event) => {

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useLoop, useTres } from '@tresjs/core'
 import type { PerspectiveCamera } from 'three'
-import type { MascotRig } from '~/lib/mascot/rig'
-import { createLens } from '~/lib/stage/lens'
+import { createLens } from '~/composables/artifacts/lens'
+import type { MascotRig } from '~/composables/mascot/rig'
 
 /** Renders nothing. Runs the animation engine from the scene's own render loop. */
 const props = defineProps<{ rig: MascotRig }>()

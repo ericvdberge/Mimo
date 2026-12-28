@@ -71,30 +71,23 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
 
 ```
 app.vue                     the single page
-config/
-  motion.ts                 every animation and presentation timing
-  mascot-look.ts            proportions and colours of the character, and what goes in which drawer
-components/
+components/                 the small shared controls, and per part:
   mascot/                   scene, model, animator, controller
   artifacts/                presentation layer, glass panel, one component per artifact type
   workspace/                header, projects, input, caption, drawers, settings, demo controls
-  ui/                       small shared controls
-composables/                useMascot, useMascotAnimation, useArtifacts, usePresentation, useCompanion, useProjects, useStage
-stores/                     mascot, artifacts, review, workspace (Pinia)
-services/
-  companion/                backend interface, with Claude and the sample data behind it
-  voice/                    microphone, speaker, and how loud each of them is
+composables/                the language and workspace store, and per part its use* files, its stores and what they need:
+  mascot/                   look, motion, rig, poses, IK, springs, props, animation engine (plain Three.js)
+  artifacts/                the stage between canvas and DOM, layout maths, GSAP choreography, diffs, reviews, sample content
+  companion/                the conversation, with Claude and the sample data behind it, projects, microphone and speaker
+shared/                     what page and server both use: types, phrases, voice settings
 server/
   api/                      status, conversation, projects, speech and media
-  lib/                      Claude, its stage tools, the projects, the browser, the voice models
-lib/
-  mascot/                   parts, rig, poses, IK, springs, props, animation engine (plain Three.js)
-  presentation/             GSAP choreography, one act per artifact type
-  stage/                    layout maths, and the bridge between canvas and DOM
-data/demo-artifacts.ts      sample content
+  utils/                    Claude, its stage tools, the projects, the browser, the voice models
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
+
+Nuxt imports the `use*` files in `composables/` and everything in `server/utils/` by itself. The other files are imported by name.
 
 Three rules hold it together:
 
@@ -104,7 +97,7 @@ Three rules hold it together:
 
 ## What Claude can do here
 
-`server/lib/agent.ts` runs Claude through the [Agent SDK](https://code.claude.com/docs/en/agent-sdk). It can read and change files inside the project, and it has tools that put things on stage:
+`server/utils/agent.ts` runs Claude through the [Agent SDK](https://code.claude.com/docs/en/agent-sdk). It can read and change files inside the project, and it has tools that put things on stage:
 
 | Ask for | Mimo hands you |
 | --- | --- |
@@ -152,11 +145,11 @@ Between messages only the last few seconds of sound are kept, in memory. Coughs,
 
 The microphone is still on the next time you open the page. Some browsers want one click first; Mimo asks for it.
 
-Mimo's voice and pace, and how long a pause ends your message, are in `config/voice.ts`. The interface is in Dutch or English, after your browser. Mimo answers in the language you speak.
+Mimo's voice and pace, and how long a pause ends your message, are in `shared/voice.ts`. The interface is in Dutch or English, after your browser. Mimo answers in the language you speak.
 
 ## Connect another backend
 
-Implement `CompanionBackend` from `services/companion/types.ts` and choose it in `connect()` in `composables/useCompanion.ts`:
+Implement `CompanionBackend` from `shared/companion.ts` and choose it in `connect()` in `composables/companion/useCompanion.ts`:
 
 ```ts
 async function* respond(request, signal) {
@@ -169,8 +162,8 @@ async function* respond(request, signal) {
 
 ## Add an artifact type
 
-1. Describe its data in `types/artifact.ts`.
+1. Describe its data in `shared/artifact.ts`.
 2. Write its panel in `components/artifacts/` and register it in `ArtifactPresentation.vue`.
-3. Give it a drawer in `config/mascot-look.ts`, a prop in `lib/mascot/props.ts`, an act in `lib/presentation/choreography.ts`, and a size in `lib/stage/layout.ts`.
+3. Give it a drawer in `composables/mascot/look.ts`, a prop in `composables/mascot/props.ts`, an act in `composables/artifacts/choreography.ts`, and a size in `composables/artifacts/layout.ts`.
 
 TypeScript points out any step you miss.

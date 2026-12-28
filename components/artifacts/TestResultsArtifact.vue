@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, Minus, X } from '@lucide/vue'
-import type { TestResultsArtifact, TestStatus } from '~/types/artifact'
+import type { TestResultsArtifact, TestStatus } from '#shared/artifact'
 
 const phrases = usePhrases()
 const props = defineProps<{ artifact: TestResultsArtifact; expanded: boolean; settled: boolean }>()

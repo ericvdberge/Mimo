@@ -1,6 +1,3 @@
-import { isLocal } from '../../lib/local'
-import { Listener, voiceInstalled } from '../../lib/voice'
-
 const listeners = new Map<string, Promise<Listener>>()
 
 /** Takes 16 kHz PCM for as long as the microphone is open and answers with `{ text, final }`. See `Listener`. */

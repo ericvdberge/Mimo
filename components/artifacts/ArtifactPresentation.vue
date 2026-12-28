@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ArtifactType, OpenPanel } from '~/types/artifact'
+import type { ArtifactType, OpenPanel } from '#shared/artifact'
 
 /**
  * Every artifact on stage. The panels are ordinary Vue components in the DOM;

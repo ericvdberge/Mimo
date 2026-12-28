@@ -1,4 +1,4 @@
-import { phrasesFor } from '~/utils/phrases'
+import { phrasesFor } from '#shared/phrases'
 
 /** The language of the browser, the same on the server so nothing changes on load. */
 export function useLanguage() {

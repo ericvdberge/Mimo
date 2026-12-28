@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { SpeechPreference } from '~/stores/workspace'
-import type { MotionPreference } from '~/types/mascot'
+import type { MotionPreference } from '#shared/mascot'
+import type { SpeechPreference } from '~/composables/useWorkspaceStore'
 
 const mascot = useMascotStore()
 const workspace = useWorkspaceStore()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue'
+import { ARTIFACT_ICONS } from '~/composables/artifacts/icons'
 
 /** Everything Mimo has put away. Appears only once there is something in it. */
 const workspace = useWorkspaceStore()

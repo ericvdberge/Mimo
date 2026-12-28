@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+@source not '../playground';
+@import '@fontsource-variable/hanken-grotesk/wght.css';
+@import '@fontsource-variable/geist-mono/wght.css';
+
+@theme {
+  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', monospace;
+
+  --color-ivory: #f5f1ed;
+  --color-paper: #fffdfa;
+  --color-ink: #2e2935;
+  --color-soft: #6d6575;
+  --color-faint: #8b8393;
+  --color-line: #e4dce3;
+
+  --color-mist: #ece6f8;
+  --color-lavender: #b9a8e6;
+  --color-violet: #6f5bb0;
+
+  --color-sage: #4f8a62;
+  --color-sage-mist: #e4f0e6;
+  --color-rose: #b4564f;
+  --color-rose-mist: #f8e6e3;
+  --color-honey: #96702a;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html, body, #__nuxt { height: 100%; }
+
+  body {
+    background: var(--color-ivory);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+
+  :focus-visible {
+    outline: 2px solid var(--color-violet);
+    outline-offset: 2px;
+  }
+
+  ::selection { background: #d9cff3; }
+}
+
+@layer components {
+  /* One glass recipe, used by every floating surface. The build adds the -webkit- prefix;
+     writing it by hand makes the minifier drop the standard property. */
+  .glass {
+    background: rgb(255 253 251 / 0.66);
+    border: 1px solid rgb(255 255 255 / 0.85);
+    backdrop-filter: blur(26px) saturate(1.35);
+    box-shadow:
+      0 0 0 0.5px rgb(84 66 104 / 0.07),
+      0 1px 2px rgb(84 66 104 / 0.04),
+      0 12px 32px -10px rgb(84 66 104 / 0.14),
+      0 36px 72px -30px rgb(84 66 104 / 0.2);
+  }
+
+  /* Reading surfaces inside a panel sit on something more solid. */
+  .well {
+    background: rgb(255 254 252 / 0.72);
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px rgb(84 66 104 / 0.06);
+  }
+
+  .scroll-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(84 66 104 / 0.2) transparent;
+  }
+}
+
+.pop-enter-active { transition: opacity 0.22s ease, transform 0.42s var(--ease-out-soft); }
+.pop-leave-active { transition: opacity 0.14s ease, transform 0.14s ease; }
+.pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(8px) scale(0.975); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-enter-active, .pop-leave-active { transition: opacity 0.12s ease; }
+  .pop-enter-from, .pop-leave-to { transform: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--color-paper); backdrop-filter: none; }
+}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Monitor, RotateCw, Smartphone } from '@lucide/vue'
-import type { LivePreviewArtifact } from '~/types/artifact'
+import type { LivePreviewArtifact } from '#shared/artifact'
 
 const props = defineProps<{ artifact: LivePreviewArtifact; expanded: boolean; settled: boolean }>()
 
