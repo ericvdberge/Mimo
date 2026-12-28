@@ -59,11 +59,11 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
   <img src="docs/steps.webp" width="100%" alt="Mimo in five poses: it listens, thinks, works, opens a drawer and hands over a finished test report">
 </p>
 
-- Type a request and press Enter. Words like *diff*, *tests*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
+- Type a request and press Enter. Words like *diff*, *tests*, *review*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
 - Switch on the microphone and just talk. It stays on: Mimo looks up when you start, answers when you stop, and goes on listening. Talk through its answer to interrupt. Without the voice installed you get one simulated sentence instead.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
 - Drag a panel by its title bar, or focus the title bar and use the arrow keys. Double-click it to expand.
-- Put a panel away and it goes back into its drawer. **Drawers**, bottom left, lists what is in there and takes it out again. Pictures and films live in the top one, changes and tests in the middle, the running app and the notes at the bottom.
+- Put a panel away and it goes back into its drawer. **Drawers**, bottom left, lists what is in there and takes it out again. Pictures and films live in the top one, changes, tests and reviews in the middle, the running app and the notes at the bottom.
 - Tap Mimo.
 
 ## How it fits together

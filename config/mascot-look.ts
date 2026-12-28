@@ -9,6 +9,7 @@ export const DRAWER_FOR: Record<ArtifactType, DrawerName> = {
   'video': 'top',
   'git-diff': 'middle',
   'test-results': 'middle',
+  'review': 'middle',
   'live-preview': 'bottom',
   'activity': 'bottom',
 }

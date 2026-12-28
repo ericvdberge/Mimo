@@ -3,6 +3,7 @@ export const ARTIFACT_TYPES = [
   'git-diff',
   'screenshot',
   'test-results',
+  'review',
   'live-preview',
   'activity',
 ] as const
@@ -59,6 +60,20 @@ export interface TestResultsData {
   suites: { file: string; cases: TestCase[] }[]
 }
 
+export interface ReviewComment {
+  file: string
+  line: number
+  /** The code it is about. */
+  code?: string
+  text: string
+  /** What was done about it. A comment without a reply is still open. */
+  reply?: string
+}
+
+export interface ReviewData {
+  comments: ReviewComment[]
+}
+
 export interface LivePreviewData {
   src: string
   /** What the address line shows. */
@@ -73,6 +88,7 @@ export type VideoArtifact = ArtifactBase<'video', VideoData>
 export type GitDiffArtifact = ArtifactBase<'git-diff', GitDiffData>
 export type ScreenshotArtifact = ArtifactBase<'screenshot', ScreenshotData>
 export type TestResultsArtifact = ArtifactBase<'test-results', TestResultsData>
+export type ReviewArtifact = ArtifactBase<'review', ReviewData>
 export type LivePreviewArtifact = ArtifactBase<'live-preview', LivePreviewData>
 export type ActivityArtifact = ArtifactBase<'activity', ActivityData>
 
@@ -81,6 +97,7 @@ export type Artifact =
   | GitDiffArtifact
   | ScreenshotArtifact
   | TestResultsArtifact
+  | ReviewArtifact
   | LivePreviewArtifact
   | ActivityArtifact
 

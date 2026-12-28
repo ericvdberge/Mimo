@@ -201,6 +201,36 @@ const LIBRARY: { [T in ArtifactType]: Omit<Extract<Artifact, { type: T }>, 'id'>
     isDemo: true,
     data: PASSING_TESTS,
   },
+  'review': {
+    type: 'review',
+    title: 'Review',
+    detail: 'feat/hold-to-water',
+    isDemo: true,
+    data: {
+      comments: [
+        {
+          file: 'components/WateringSheet.vue',
+          line: 19,
+          code: 'if (amount.value < MIN_POUR) return',
+          text: 'After a tap that is too short, the level keeps showing a few drops, as if you did pour something.',
+          reply: 'It goes back to empty now.',
+        },
+        {
+          file: 'components/WateringSheet.vue',
+          line: 33,
+          code: '@pointerdown="start"',
+          text: 'With a keyboard you can’t water anything any more. The old button did react to Enter.',
+          reply: 'Holding the space bar pours too. Added a test for it.',
+        },
+        {
+          file: 'components/WateringSheet.vue',
+          line: 35,
+          code: '@pointercancel="stop"',
+          text: 'A phone call in the middle of a pour throws the water away. Should it count as watered?',
+        },
+      ],
+    },
+  },
   'live-preview': {
     type: 'live-preview',
     title: 'Live preview',

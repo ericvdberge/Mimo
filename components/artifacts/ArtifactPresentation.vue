@@ -13,6 +13,7 @@ const CONTENT: Record<ArtifactType, Component> = {
   'git-diff': defineAsyncComponent(() => import('./GitDiffArtifact.vue')),
   'screenshot': defineAsyncComponent(() => import('./ScreenshotArtifact.vue')),
   'test-results': defineAsyncComponent(() => import('./TestResultsArtifact.vue')),
+  'review': defineAsyncComponent(() => import('./ReviewArtifact.vue')),
   'live-preview': defineAsyncComponent(() => import('./LivePreviewArtifact.vue')),
   'activity': defineAsyncComponent(() => import('./ActivityArtifact.vue')),
 }

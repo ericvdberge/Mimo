@@ -45,6 +45,7 @@ const PREFERRED: Record<ArtifactType, { w: number; h: number }> = {
   'git-diff': { w: 640, h: 480 },
   'screenshot': { w: 600, h: 440 },
   'test-results': { w: 460, h: 480 },
+  'review': { w: 540, h: 500 },
   'live-preview': { w: 620, h: 500 },
   'activity': { w: 400, h: 384 },
 }
@@ -52,6 +53,7 @@ const PREFERRED: Record<ArtifactType, { w: number; h: number }> = {
 /** Lists stop growing once they are comfortable to read. Everything else takes the room there is. */
 const LARGEST: Partial<Record<ArtifactType, { w: number; h: number }>> = {
   'test-results': { w: 780, h: 720 },
+  'review': { w: 820, h: 760 },
   'activity': { w: 600, h: 480 },
 }
 
