@@ -359,7 +359,7 @@ export function createProp(artifact: Artifact): PresentableProp {
     'test-results': () => createReport(
       artifact.type === 'test-results' && artifact.data.suites.some(s => s.cases.some(c => c.status === 'failed')),
     ),
-    'review': () => createReview(artifact.type === 'review' ? artifact.data.comments.map(c => !!c.reply) : []),
+    'review': () => createReview(artifact.type === 'review' ? artifact.data.comments.map(c => c.status === 'fixed') : []),
     'live-preview': createWindow,
     'activity': createNote,
   }

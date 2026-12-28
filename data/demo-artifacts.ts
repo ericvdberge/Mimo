@@ -209,24 +209,36 @@ const LIBRARY: { [T in ArtifactType]: Omit<Extract<Artifact, { type: T }>, 'id'>
     data: {
       comments: [
         {
+          id: 'short-tap',
           file: 'components/WateringSheet.vue',
           line: 19,
           code: 'if (amount.value < MIN_POUR) return',
-          text: 'After a tap that is too short, the level keeps showing a few drops, as if you did pour something.',
-          reply: 'It goes back to empty now.',
+          status: 'fixed',
+          messages: [
+            { by: 'mimo', text: 'After a tap that is too short, the level keeps showing a few drops, as if you did pour something.' },
+            { by: 'mimo', text: 'It goes back to empty now.' },
+          ],
         },
         {
+          id: 'keyboard',
           file: 'components/WateringSheet.vue',
           line: 33,
           code: '@pointerdown="start"',
-          text: 'With a keyboard you can’t water anything any more. The old button did react to Enter.',
-          reply: 'Holding the space bar pours too. Added a test for it.',
+          status: 'fixed',
+          messages: [
+            { by: 'mimo', text: 'With a keyboard you can’t water anything any more. The old button did react to Enter.' },
+            { by: 'mimo', text: 'Holding the space bar pours too. Added a test for it.' },
+          ],
         },
         {
+          id: 'phone-call',
           file: 'components/WateringSheet.vue',
           line: 35,
           code: '@pointercancel="stop"',
-          text: 'A phone call in the middle of a pour throws the water away. Should it count as watered?',
+          status: 'open',
+          messages: [
+            { by: 'mimo', text: 'A phone call in the middle of a pour throws the water away. Should it count as watered?' },
+          ],
         },
       ],
     },
@@ -260,5 +272,7 @@ let serial = 0
 export function createDemoArtifact(type: ArtifactType, data?: TestResultsData): Artifact {
   const artifact = { id: `demo-${type}-${++serial}`, ...LIBRARY[type] } as Artifact
   if (data && artifact.type === 'test-results') return { ...artifact, data }
+  // You can answer these, so every copy needs comments of its own.
+  if (artifact.type === 'review') return { ...artifact, data: { comments: artifact.data.comments.map(comment => ({ ...comment, id: `${artifact.id}-${comment.id}`, messages: [...comment.messages] })) } }
   return artifact
 }

@@ -60,14 +60,30 @@ export interface TestResultsData {
   suites: { file: string; cases: TestCase[] }[]
 }
 
-export interface ReviewComment {
+/** `open` is up to you, `queued` waits until Mimo has a moment. */
+export type ReviewStatus = 'open' | 'queued' | 'working' | 'fixed'
+
+/** Where a comment belongs in a diff. */
+export interface DiffSpot {
   file: string
   line: number
+  /** True when it is about a line that was taken out, so `line` counts in the old file. */
+  removed?: boolean
   /** The code it is about. */
   code?: string
-  text: string
-  /** What was done about it. A comment without a reply is still open. */
-  reply?: string
+}
+
+export interface ReviewComment extends DiffSpot {
+  id: string
+  status: ReviewStatus
+  /** What was said about it, oldest first. */
+  messages: { by: 'you' | 'mimo'; text: string }[]
+  /** The panel with the changes it was placed on. Mimo keeps that one up to date. */
+  diff?: string
+  /** Its place in the queue. The lowest goes first. */
+  turn?: number
+  /** What it was before it went into the queue, in case you take it out again. */
+  before?: ReviewStatus
 }
 
 export interface ReviewData {

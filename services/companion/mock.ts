@@ -1,6 +1,7 @@
 import { createDemoArtifact, FAILING_TESTS } from '~/data/demo-artifacts'
 import type { ArtifactType } from '~/types/artifact'
-import type { CompanionBackend, CompanionEvent, Ears } from './types'
+import { phrasesFor } from '~/utils/phrases'
+import type { CompanionBackend, CompanionEvent, CompanionRequest, Ears } from './types'
 
 /** Resolves after `ms`, or rejects as soon as the signal aborts. */
 function pause(ms: number, signal: AbortSignal) {
@@ -73,7 +74,8 @@ const TRANSCRIPT = 'Show me how the new watering flow feels'
 export function createMockCompanion(): CompanionBackend {
   let turn = 0
 
-  async function* respond(request: { text: string }, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
+  async function* respond(request: CompanionRequest, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
+    if (request.comment) return yield* handle(request.comment, request.language, signal)
     const scenario = INTENTS.find(([pattern]) => pattern.test(request.text))?.[1] ?? ROTATION[turn++ % ROTATION.length]!
     const { steps, line } = SCRIPT[scenario]
 
@@ -101,6 +103,22 @@ export function createMockCompanion(): CompanionBackend {
   }
 
   return { respond }
+}
+
+/** Goes through the motions of a comment. There is no code behind the samples, and the answer says so. */
+async function* handle({ id, file }: NonNullable<CompanionRequest['comment']>, language: string, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
+  const { doing, sampleFix } = phrasesFor(language)
+  const name = file.split('/').at(-1)!
+
+  yield { type: 'state', state: 'THINKING' }
+  await pause(1300, signal)
+  yield { type: 'state', state: 'WORKING' }
+  yield { type: 'activity', text: doing.Read(name) }
+  await pause(1500, signal)
+  yield { type: 'activity', text: doing.Edit(name) }
+  await pause(1900, signal)
+  yield { type: 'activity', text: '' }
+  yield { type: 'comment', id, text: sampleFix, fixed: true }
 }
 
 /** Stands in for the microphone when no speech recognition is installed. Says one sentence, then stops. */

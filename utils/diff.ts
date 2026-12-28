@@ -1,3 +1,5 @@
+import type { DiffSpot } from '~/types/artifact'
+
 export type DiffLineKind = 'context' | 'add' | 'remove'
 
 export interface DiffLine {
@@ -56,4 +58,24 @@ export function parseUnifiedDiff(patch: string): DiffFile[] {
     }
   }
   return files
+}
+
+/** Names a line, so it can be found again once the code around it has changed. */
+export function spotOf(file: DiffFile, line: DiffLine): DiffSpot {
+  const removed = line.kind === 'remove'
+  return { file: file.path, line: (removed ? line.oldNumber : line.newNumber)!, removed, code: line.text.trim() }
+}
+
+/**
+ * Finds the line a comment belongs to. Changes move code around, so the same
+ * code nearby counts for more than the number. If that code is gone, the line
+ * now in its place will do, and `moved` says that it is not the same one.
+ */
+export function findSpot(file: DiffFile, spot: DiffSpot) {
+  const number = (line: DiffLine) => (spot.removed ? line.oldNumber : line.newNumber)
+  const distance = (line: DiffLine) => Math.abs(number(line)! - spot.line)
+  const lines = file.hunks.flatMap(hunk => hunk.lines).filter(line => number(line) !== undefined)
+  const same = spot.code === undefined ? [] : lines.filter(line => line.text.trim() === spot.code)
+  const [line] = (same.length ? same : lines).toSorted((a, b) => distance(a) - distance(b))
+  return line && { line, number: number(line)!, moved: !same.length }
 }
