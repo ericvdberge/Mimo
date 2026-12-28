@@ -15,6 +15,18 @@ export const Turn = z.object({
   /** Continues an earlier conversation. */
   session: z.string().uuid().optional(),
   attachments: z.array(z.object({ name: z.string(), type: z.string(), data: z.string().base64() })).max(8).default([]),
+  /** A comment on the changes, with everything said about it so far. */
+  comment: z.object({
+    id: z.string(),
+    file: z.string(),
+    line: z.number().int(),
+    removed: z.boolean().default(false),
+    code: z.string().optional(),
+    now: z.string().optional(),
+    messages: z.array(z.object({ by: z.enum(['you', 'mimo']), text: z.string() })).min(1),
+    /** The files in the diff it was placed on. */
+    files: z.array(z.string()),
+  }).optional(),
 })
 export type Turn = z.infer<typeof Turn>
 
@@ -32,11 +44,27 @@ Show, rather than tell: hand over the one thing that answers the request best. H
 After changing code, check it by running the tests with show set to false, unless they asked to see them.
 You have no terminal. If something needs one, say so plainly.
 Leave changes uncommitted, so they can look at them first.
+
+# Their comments
+While you work, they can leave comments on lines of your changes. Those wait in line and reach you one at a time. Deal with the one you got and nothing else: others may be waiting, and each gets its own turn.
+Judge it before you act. If it is a question, answer it. If you think it would make things worse, say why and leave the code alone.
+End with answer_comment. The changes in front of them update by themselves, so hand nothing over unless the comment asks for it.
 `
 
 const PICTURES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
 
-function toMessage({ text, spoken, attachments }: Turn): SDKUserMessage {
+function aboutComment({ file, line, removed, code, now, messages }: NonNullable<Turn['comment']>) {
+  const [last, ...earlier] = messages.toReversed()
+  return [
+    `(comment) On your changes, at ${file}, ${removed ? `a line you took out, which was line ${line}` : `line ${line}`}:`,
+    code && `> ${code}`,
+    now !== undefined && 'That line has been rewritten since they saw it.',
+    earlier.length && `Said about it before:\n${earlier.reverse().map(({ by, text }) => `${by === 'you' ? 'They' : 'You'}: ${text}`).join('\n')}`,
+    `They write: ${last!.text}`,
+  ].filter(Boolean).join('\n\n')
+}
+
+function toMessage({ text, spoken, attachments, comment }: Turn): SDKUserMessage {
   type Block = Exclude<SDKUserMessage['message']['content'], string>[number]
   const files = attachments.map(({ name, type, data }): Block => {
     const picture = PICTURES.find(kind => kind === type)
@@ -44,7 +72,7 @@ function toMessage({ text, spoken, attachments }: Turn): SDKUserMessage {
     if (type === 'application/pdf') return { type: 'document', title: name, source: { type: 'base64', media_type: type, data } }
     return { type: 'text', text: `Attached file “${name}”:\n\n${Buffer.from(data, 'base64').toString('utf8')}` }
   })
-  const words = text.trim() || 'Have a look at what I attached.'
+  const words = comment ? aboutComment(comment) : text.trim() || 'Have a look at what I attached.'
   return {
     type: 'user',
     parent_tool_use_id: null,
@@ -55,14 +83,28 @@ function toMessage({ text, spoken, attachments }: Turn): SDKUserMessage {
 /** What each conversation has done so far, by session. */
 const journals = new Map<string, Journal>()
 
+/**
+ * Comments being dealt with: the diff from when each came in, and the files
+ * changed for it since. It can take more than one turn, if it is interrupted.
+ */
+const pending = new Map<string, { before: string; touched: Set<string> }>()
+
 /** Captions are plain text, whatever slips through. */
 const plain = (text: string) => text.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim()
 
 /** Runs one request to the end, reporting everything that should happen on stage along the way. */
-export async function runTurn(turn: Turn, project: Project, emit: (event: CompanionEvent) => void, signal: AbortSignal) {
+export async function runTurn(turn: Turn, project: Project, report: (event: CompanionEvent) => void, signal: AbortSignal) {
   const { companionModel } = useRuntimeConfig()
   const { doing, done } = phrasesFor(turn.language)
   const journal = (turn.session && journals.get(turn.session)) || []
+  if (turn.comment && !pending.has(turn.comment.id)) {
+    pending.set(turn.comment.id, { before: (await project.changes()).patch, touched: new Set() })
+  }
+  const comment = turn.comment && { ...turn.comment, ...pending.get(turn.comment.id)! }
+  const emit = (event: CompanionEvent) => {
+    if (event.type === 'comment') pending.delete(event.id)
+    report(event)
+  }
 
   const abortController = new AbortController()
   const abort = () => abortController.abort()
@@ -84,7 +126,7 @@ export async function runTurn(turn: Turn, project: Project, emit: (event: Compan
         systemPrompt: { type: 'preset', preset: 'claude_code', append: CHARACTER },
         // Files in the project and the stage. No shell, no web, nobody else's servers.
         tools: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
-        mcpServers: { stage: createStageTools({ project, projectId: turn.project, language: turn.language, journal, emit, signal }) },
+        mcpServers: { stage: createStageTools({ project, projectId: turn.project, language: turn.language, journal, comment, emit, signal }) },
         strictMcpConfig: true,
         settingSources: ['project'],
         permissionMode: 'acceptEdits',
@@ -121,6 +163,9 @@ export async function runTurn(turn: Turn, project: Project, emit: (event: Compan
     const known = name in doing && (path || !input.file_path)
     emit({ type: 'state', state: 'WORKING' })
     emit({ type: 'activity', text: known ? doing[name as keyof typeof doing](file) : doing.look() })
-    if (path && (name === 'Edit' || name === 'Write')) note(journal, done[name](file), path)
+    if (path && (name === 'Edit' || name === 'Write')) {
+      comment?.touched.add(path)
+      note(journal, done[name](file), path)
+    }
   }
 }

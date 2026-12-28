@@ -1,4 +1,4 @@
-import type { Artifact } from '~/types/artifact'
+import type { Artifact, ReviewComment } from '~/types/artifact'
 import type { MascotState } from '~/types/mascot'
 
 export interface Attachment {
@@ -22,6 +22,8 @@ export interface CompanionRequest {
   spoken: boolean
   /** The language of the page, two letters. */
   language: string
+  /** Set when this is about a comment on the changes. `files` are the ones in that diff. */
+  comment?: ReviewComment & { files: string[] }
 }
 
 /** A folder on this machine that Mimo works in. */
@@ -64,6 +66,8 @@ export type CompanionEvent =
   | { type: 'activity'; text: string }
   /** Resolves once the mascot has finished handing the artifact over. */
   | { type: 'present'; artifact: Artifact }
+  /** Answers a comment. `changes` is the diff it was placed on, as it is now. */
+  | { type: 'comment'; id: string; text: string; fixed: boolean; changes?: { branch: string; patch: string } }
   /** Names the conversation, so the next request can continue it. */
   | { type: 'session'; id: string }
   /** The turn could not be finished. */

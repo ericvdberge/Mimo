@@ -251,6 +251,42 @@ function createReport(failed: boolean): PresentableProp {
   }
 }
 
+/** A page with remarks on it. The ones that were dealt with turn green one by one. */
+function createReview(settled: boolean[]): PresentableProp {
+  const width = 0.5
+  const height = 0.52
+  const rows = 3
+  const object = new Group()
+  object.add(slab(width, height, 0.022, PAPER, 0.01))
+  const { texture, paint } = drawnTexture(width - 0.02, height - 0.02, (ctx, w, h, open) => {
+    for (let i = 0; i < rows; i++) {
+      const y = h * (0.09 + i * 0.3)
+      const done = !!settled[i] && open * rows > i + 0.4
+      bar(ctx, w * 0.1, y, w * [0.62, 0.48, 0.7][i]!, h * 0.03, LINE)
+      const top = y + h * 0.07
+      bar(ctx, w * 0.1, top, w * 0.78, h * 0.13, done ? '#e3efe4' : '#efe8fb', h * 0.035)
+      ctx.fillStyle = done ? SAGE : LAVENDER
+      ctx.beginPath()
+      ctx.arc(w * 0.18, top + h * 0.065, h * 0.03, 0, Math.PI * 2)
+      ctx.fill()
+      bar(ctx, w * 0.26, top + h * 0.05, w * [0.5, 0.56, 0.42][i]!, h * 0.03, done ? '#a9cbb0' : '#cbbcec')
+    }
+  })
+  object.add(face(width - 0.02, height - 0.02, texture, 0.0118))
+  let last = -1
+  return {
+    object,
+    size: { width, height },
+    grip: grips(width / 2, -0.05),
+    setOpen(amount) {
+      const step = Math.round(amount * rows)
+      if (step === last) return
+      last = step
+      paint(step / rows)
+    },
+  }
+}
+
 /** A tiny app window. */
 function createWindow(): PresentableProp {
   const width = 0.6
@@ -323,6 +359,7 @@ export function createProp(artifact: Artifact): PresentableProp {
     'test-results': () => createReport(
       artifact.type === 'test-results' && artifact.data.suites.some(s => s.cases.some(c => c.status === 'failed')),
     ),
+    'review': () => createReview(artifact.type === 'review' ? artifact.data.comments.map(c => c.status === 'fixed') : []),
     'live-preview': createWindow,
     'activity': createNote,
   }

@@ -136,6 +136,18 @@ const ACTS: Record<ArtifactType, Act> = {
       .addLabel('done', 'ready+=1.08')
   },
 
+  /** A marked-up page. It reads along as the remarks are ticked off, and nods. */
+  'review'(tl, a, t) {
+    openDrawer('review')(tl, a, t)
+    liftOut('review')(tl, a, t)
+    liftWithBothHands(tl, a, t)
+    tl.to(a, { lookProp: 1, duration: 0.2 }, 'ready')
+      .to(a.prop, { open: 1, duration: 0.8, ease: 'none' }, 'ready')
+      .to(a, { lookProp: 0, squash: -0.07, duration: 0.16, ease: 'power2.out' }, 'ready+=0.8')
+      .to(a, { squash: 0, duration: 0.34, ease: 'back.out(2.2)' }, 'ready+=0.96')
+      .addLabel('done', 'ready+=1.1')
+  },
+
   /** Tosses a tiny window into the air and catches it at full size. */
   'live-preview'(tl, a, t) {
     openDrawer('live-preview')(tl, a, t)
@@ -198,6 +210,7 @@ const UNFOLD: Record<ArtifactType, { rx: number; ry: number }> = {
   'git-diff': { rx: 0, ry: -52 },
   'screenshot': { rx: 0, ry: 0 },
   'test-results': { rx: 34, ry: 0 },
+  'review': { rx: 0, ry: -24 },
   'live-preview': { rx: 0, ry: 24 },
   'activity': { rx: -58, ry: 0 },
 }

@@ -14,11 +14,11 @@ export function createClaudeCompanion(project: string): CompanionBackend {
   let session: string | undefined
 
   return {
-    async* respond({ text, attachments, spoken, language }, signal) {
+    async* respond({ text, attachments, spoken, language, comment }, signal) {
       const response = await fetch('/api/companion/respond', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ project, text, spoken, language, session, attachments: await Promise.all(attachments.map(pack)) }),
+        body: JSON.stringify({ project, text, spoken, language, session, comment, attachments: await Promise.all(attachments.map(pack)) }),
         signal,
       })
       if (!response.ok || !response.body) throw new Error(`The companion answered with ${response.status}`)

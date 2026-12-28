@@ -1,6 +1,7 @@
 import { createDemoArtifact, FAILING_TESTS } from '~/data/demo-artifacts'
 import type { ArtifactType } from '~/types/artifact'
-import type { CompanionBackend, CompanionEvent, Ears } from './types'
+import { phrasesFor } from '~/utils/phrases'
+import type { CompanionBackend, CompanionEvent, CompanionRequest, Ears } from './types'
 
 /** Resolves after `ms`, or rejects as soon as the signal aborts. */
 function pause(ms: number, signal: AbortSignal) {
@@ -18,6 +19,7 @@ type Scenario = ArtifactType | 'failure'
 /** First match wins, so the more specific words come first. */
 const INTENTS: [RegExp, Scenario][] = [
   [/\b(fail\w*|error\w*|broke\w*|break\w*|bugs?|wrong|crash\w*)\b/i, 'failure'],
+  [/\b(reviews?|comments?|feedback|remarks?|pr)\b/i, 'review'],
   [/\b(diffs?|code|chang\w*|commits?|patch|git)\b/i, 'git-diff'],
   [/\b(tests?|specs?|pass\w*|ci|coverage)\b/i, 'test-results'],
   [/\b(screenshots?|pictures?|images?|photos?|looks?|design)\b/i, 'screenshot'],
@@ -43,6 +45,10 @@ const SCRIPT: Record<Scenario, { steps: string[]; line: string }> = {
     steps: ['Running the watering tests', 'Checking the reminders'],
     line: 'All green. I skipped one that needs a real device.',
   },
+  'review': {
+    steps: ['Reading my own changes', 'Looking for what I missed'],
+    line: 'I went over my own work. Two things fixed, one is up to you.',
+  },
   'live-preview': {
     steps: ['Building the preview', 'Warming it up'],
     line: 'It’s running. Go on, water something.',
@@ -60,7 +66,7 @@ const SCRIPT: Record<Scenario, { steps: string[]; line: string }> = {
 /** What Mimo says when handing over a sample. */
 export const demoLine = (type: ArtifactType) => SCRIPT[type].line
 
-const ROTATION: ArtifactType[] = ['video', 'git-diff', 'screenshot', 'test-results', 'live-preview', 'activity']
+const ROTATION: ArtifactType[] = ['video', 'git-diff', 'screenshot', 'test-results', 'review', 'live-preview', 'activity']
 
 const TRANSCRIPT = 'Show me how the new watering flow feels'
 
@@ -68,7 +74,8 @@ const TRANSCRIPT = 'Show me how the new watering flow feels'
 export function createMockCompanion(): CompanionBackend {
   let turn = 0
 
-  async function* respond(request: { text: string }, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
+  async function* respond(request: CompanionRequest, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
+    if (request.comment) return yield* handle(request.comment, request.language, signal)
     const scenario = INTENTS.find(([pattern]) => pattern.test(request.text))?.[1] ?? ROTATION[turn++ % ROTATION.length]!
     const { steps, line } = SCRIPT[scenario]
 
@@ -96,6 +103,21 @@ export function createMockCompanion(): CompanionBackend {
   }
 
   return { respond }
+}
+
+/** Goes through the motions of a comment. There is no code behind the samples, and the answer says so. */
+async function* handle({ id, file }: NonNullable<CompanionRequest['comment']>, language: string, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
+  const { doing, sampleFix } = phrasesFor(language)
+  const name = file.split('/').at(-1)!
+
+  yield { type: 'state', state: 'THINKING' }
+  await pause(1300, signal)
+  yield { type: 'state', state: 'WORKING' }
+  yield { type: 'activity', text: doing.Read(name) }
+  await pause(1500, signal)
+  yield { type: 'activity', text: doing.Edit(name) }
+  await pause(1900, signal)
+  yield { type: 'comment', id, text: sampleFix, fixed: true }
 }
 
 /** Stands in for the microphone when no speech recognition is installed. Says one sentence, then stops. */

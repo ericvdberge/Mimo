@@ -6,7 +6,9 @@ import { Speaker } from '~/services/voice/speaker'
 import { isEcho, isHum } from '~/utils/hearing'
 import { guessLanguage } from '~/utils/phrases'
 
-let backend: CompanionBackend = createMockCompanion()
+/** Answers whatever is about sample content, also while a real companion is connected. */
+const samples: CompanionBackend = createMockCompanion()
+let backend = samples
 let ears: Ears = createSampleEars()
 /** One conversation per project, so you can go back and carry on where you were. */
 const conversations = new Map<string, CompanionBackend>()
@@ -33,6 +35,8 @@ const PROJECT = 'mimo-project'
 export function useCompanion() {
   const workspace = useWorkspaceStore()
   const mascot = useMascotStore()
+  const artifacts = useArtifactsStore()
+  const review = useReviewStore()
   const language = useLanguage()
   const phrases = usePhrases()
   const { setState, rest } = useMascot()
@@ -40,6 +44,12 @@ export function useCompanion() {
 
   /** Finds out who is there. Without a server, or a companion set up on it, the samples stay. */
   async function connect() {
+    watch(free, (isFree, _, onCleanup) => {
+      if (!isFree) return
+      // A beat, so you can see how the last one ended.
+      const beat = setTimeout(() => void takeNext(), 900)
+      onCleanup(() => clearTimeout(beat))
+    }, { flush: 'sync' })
     workspace.connection = 'connecting'
     const status = await $fetch<CompanionStatus>('/api/companion').catch(() => null)
     if (status?.voice) {
@@ -114,6 +124,11 @@ export function useCompanion() {
         if (workspace.caption.tone === 'activity') workspace.say('')
         await present(event.artifact)
         break
+      case 'comment':
+        aside = null
+        if (workspace.caption.tone === 'activity') workspace.say('')
+        review.answer(event)
+        break
       case 'failed':
         workspace.say(phrases.value.failed)
         setState('ERROR')
@@ -164,6 +179,7 @@ export function useCompanion() {
     turn = null
     unanswered = null
     workspace.busy = false
+    review.letGo()
     hush()
   }
 
@@ -187,24 +203,62 @@ export function useCompanion() {
     // Sound has to be unlocked while this is still a click.
     if (workspace.voice) speaker?.prime()
 
-    const controller = (turn = new AbortController())
     workspace.log('user', text || attachments.map(a => a.name).join(', '), spoken)
     workspace.draft = ''
     workspace.attachments = []
+    await perform(backend, { text, attachments, spoken, language: language.value }, phrases.value.thinking)
+  }
+
+  /** Mimo has its hands free, and there is a comment in line. */
+  const free = computed(() => !!review.next && !review.paused && !workspace.busy && !workspace.hearing && !workspace.speaking)
+
+  /** Deals with the next comment in line. Unlike a message, a comment never interrupts what Mimo is doing. */
+  async function takeNext() {
+    const comment = review.next
+    if (!comment || !free.value) return
+    const { text } = comment.messages.at(-1)!
+    const diff = comment.diff && artifacts.byId.get(comment.diff)
+    const files = diff && diff.type === 'git-diff' ? parseUnifiedDiff(diff.data.patch).map(file => file.path) : []
+    comment.status = 'working'
+    workspace.log('user', text)
+
+    const by = review.homeOf(comment)?.isDemo ? samples : backend
+    const request = { text, attachments: [], spoken: false, language: language.value, comment: { ...comment, files } }
+    const { outcome, said } = await perform(by, request, phrases.value.remark)
+    if (outcome === 'stopped') return
+    // It said something, but did not put it with the comment.
+    if (comment.status === 'working' && outcome === 'done' && said) review.answer({ id: comment.id, text: said, fixed: false })
+    // Trying again by itself could go on forever, so that is up to you.
+    if (comment.status === 'working' || outcome === 'failed') review.pause()
+    else if (!review.queue.length && comment.status === 'fixed') setState('SUCCESS')
+  }
+
+  /** Goes on with the comments after a stop. */
+  function goOn() {
+    review.paused = false
+  }
+
+  /** Has a backend work on one request, and lets everything it reports happen on stage. */
+  async function perform(by: CompanionBackend, request: CompanionRequest, opening: string): Promise<{ outcome: 'done' | 'failed' | 'stopped'; said: string }> {
+    const controller = (turn = new AbortController())
+    let said = ''
+    let failed = false
     workspace.busy = true
     release()
     setState('THINKING')
-    workspace.say(phrases.value.thinking, 'activity')
+    workspace.say(opening, 'activity')
 
     try {
       // Mimo can talk while handing something over. Only what would change its pose has to wait for its hands.
       let hands: Promise<void> = Promise.resolve()
-      for await (const event of backend.respond({ text, attachments, spoken, language: language.value }, controller.signal)) {
-        if (controller.signal.aborted) return
+      for await (const event of by.respond(request, controller.signal)) {
+        if (controller.signal.aborted) return { outcome: 'stopped', said }
+        if (event.type === 'say') said = event.text
+        if (event.type === 'failed') failed = true
         if (event.type === 'say' || event.type === 'present' || (event.type === 'state' && event.state === 'WORKING')) unanswered = null
         if (event.type === 'present') {
           await hands
-          if (controller.signal.aborted) return
+          if (controller.signal.aborted) return { outcome: 'stopped', said }
           hands = dispatch(event)
         }
         else if (event.type === 'state') hands = hands.then(() => (controller.signal.aborted ? undefined : dispatch(event)))
@@ -212,11 +266,14 @@ export function useCompanion() {
       }
       await hands
       // Whatever it was busy with is over, even if nothing was handed over.
-      if (!controller.signal.aborted && ['THINKING', 'WORKING'].includes(mascot.state)) rest()
+      if (controller.signal.aborted) return { outcome: 'stopped', said }
+      if (['THINKING', 'WORKING'].includes(mascot.state)) rest()
+      return { outcome: failed ? 'failed' : 'done', said }
     } catch (error) {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) return { outcome: 'stopped', said }
       console.error(error)
       await dispatch({ type: 'failed' })
+      return { outcome: 'failed', said }
     } finally {
       if (turn === controller) {
         turn = null
@@ -229,7 +286,8 @@ export function useCompanion() {
   /** Stops the current answer and lets the mascot settle. */
   function stop() {
     cancel()
-    workspace.say(phrases.value.stopped)
+    review.pause()
+    workspace.say(review.paused ? phrases.value.stoppedQueue : phrases.value.stopped)
     rest()
   }
 
@@ -314,6 +372,7 @@ export function useCompanion() {
     /** Sends what is in the input. While you are still talking it takes that as the end of your message. */
     send: () => (workspace.hearing ? ears.finish() : send()),
     stop,
+    goOn,
     toggleListening,
   }
 }

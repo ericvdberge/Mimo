@@ -59,11 +59,12 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
   <img src="docs/steps.webp" width="100%" alt="Mimo in five poses: it listens, thinks, works, opens a drawer and hands over a finished test report">
 </p>
 
-- Type a request and press Enter. Words like *diff*, *tests*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
+- Type a request and press Enter. Words like *diff*, *tests*, *review*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
 - Switch on the microphone and just talk. It stays on: Mimo looks up when you start, answers when you stop, and goes on listening. Talk through its answer to interrupt. Without the voice installed you get one simulated sentence instead.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
 - Drag a panel by its title bar, or focus the title bar and use the arrow keys. Double-click it to expand.
-- Put a panel away and it goes back into its drawer. **Drawers**, bottom left, lists what is in there and takes it out again. Pictures and films live in the top one, changes and tests in the middle, the running app and the notes at the bottom.
+- Click a line number in the diff to leave a comment. Mimo takes them one by one, also the ones you add while it is busy.
+- Put a panel away and it goes back into its drawer. **Drawers**, bottom left, lists what is in there and takes it out again. Pictures and films live in the top one, changes, tests and reviews in the middle, the running app and the notes at the bottom.
 - Tap Mimo.
 
 ## How it fits together
@@ -79,7 +80,7 @@ components/
   workspace/                header, projects, input, caption, drawers, settings, demo controls
   ui/                       small shared controls
 composables/                useMascot, useMascotAnimation, useArtifacts, usePresentation, useCompanion, useProjects, useStage
-stores/                     mascot, artifacts, workspace (Pinia)
+stores/                     mascot, artifacts, review, workspace (Pinia)
 services/
   companion/                backend interface, with Claude and the sample data behind it
   voice/                    microphone, speaker, and how loud each of them is
@@ -115,6 +116,19 @@ Three rules hold it together:
 | what it did | the steps so far |
 
 You can attach pictures, PDFs and text files.
+
+### Comments on the changes
+
+Click a line number in a diff and write what should be different. Your comment joins a queue, and you can go on placing more while Mimo works.
+
+- Mimo deals with one comment at a time, in the order you placed them. Each one says whether it is in line, being worked on, fixed or open.
+- **Fixed** means the project really changed: the server compares the diff from before and after, and refuses the answer otherwise. A question, or something Mimo would rather not do, stays open with its reply. Reply to put it back in line.
+- The diff updates after every comment, and the other comments move along with their code.
+- A message you type or say goes first. The comment Mimo was on goes back in line and is picked up afterwards.
+- **Stop** holds the queue, and so does an error. Press **Continue** in the panel to go on.
+- **See all** hands you the whole list, which also lives in the middle drawer.
+
+Every comment is a request that is billed, like a message. Comments are not kept when you reload the page, and they stay on this machine: they do not go to GitHub.
 
 It expects a project that uses Git, Vite and Vitest. For other tools, add an `atelier.json` to the project that says how to start the app and how to get a Vitest or Jest report:
 

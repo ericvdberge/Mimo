@@ -14,6 +14,8 @@ interface Stage {
   projectId: string
   language: string
   journal: Journal
+  /** The comment this turn is about, the diff from before anything was done about it, and the files changed for it. */
+  comment?: { id: string; file: string; files: string[]; before: string; touched: Set<string> }
   emit: (event: CompanionEvent) => void
   signal: AbortSignal
 }
@@ -36,7 +38,7 @@ export function note(journal: Journal, label: string, detail?: string) {
  * What Mimo can put in someone's hands. Every tool does the real thing in the
  * project first, then hands over the result, so a panel never shows anything made up.
  */
-export function createStageTools({ project, projectId, language, journal, emit, signal }: Stage) {
+export function createStageTools({ project, projectId, language, journal, comment, emit, signal }: Stage) {
   const { done, tally } = phrasesFor(language)
   type Part = Pick<Artifact, 'type' | 'title' | 'detail' | 'data'>
   const present = (part: Part) => emit({ type: 'present', artifact: { id: randomUUID(), isDemo: false, project: projectId, ...part } as Artifact })
@@ -114,6 +116,22 @@ export function createStageTools({ project, projectId, language, journal, emit, 
         present({ type: 'live-preview', title, detail: project.name, data: { src: url.href, label: url.host + (path === '/' ? '' : path) } })
         note(journal, done.open_preview())
         return text('The app is in their hands.')
+      })),
+
+      tool('answer_comment', 'Answers the comment you were given. The answer appears next to the comment, and the changes they are looking at are brought up to date.', {
+        reply: z.string().max(280).describe('What you did about it, or your answer. One or two plain sentences, in the language of the comment.'),
+        fixed: z.boolean().describe('True if you changed the project because of it. False for an answer, a question back, or something you could not or would not do. It then stays open.'),
+      }, attempt(async ({ reply, fixed }) => {
+        if (!comment) return text('You were not given a comment, so there is nothing to answer. Just say it.')
+        const { patch } = await project.changes()
+        if (fixed && patch === comment.before) {
+          return { ...text('Nothing in the project has changed since you got this comment, so it is not fixed. Make the change first, or answer with fixed set to false.'), isError: true }
+        }
+        // Their diff may have been about a few files only. It stays that way, with whatever this took.
+        const changes = comment.files.length ? await project.changes([...comment.files, ...comment.touched]) : undefined
+        emit({ type: 'comment', id: comment.id, text: reply, fixed, changes })
+        note(journal, fixed ? done.fix_comment() : done.answer_comment(), comment.file)
+        return text('Your answer is next to the comment.')
       })),
 
       tool('show_activity', 'Hands over a list of what you have done in this conversation. The app keeps that list itself.', { title: Title }, attempt(async ({ title }) => {

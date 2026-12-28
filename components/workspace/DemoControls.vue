@@ -24,6 +24,7 @@ const ARTIFACT_NAMES: Record<ArtifactType, string> = {
   'git-diff': 'Git diff',
   'screenshot': 'Screenshot',
   'test-results': 'Test results',
+  'review': 'Review',
   'live-preview': 'Live preview',
   'activity': 'Activity',
 }
