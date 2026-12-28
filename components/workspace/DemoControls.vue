@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { SlidersHorizontal } from '@lucide/vue'
-import { createDemoArtifact } from '~/data/demo-artifacts'
-import { demoLine } from '~/services/companion/mock'
-import { ARTIFACT_TYPES, type ArtifactType } from '~/types/artifact'
-import { MASCOT_STATES, type MascotState } from '~/types/mascot'
+import { ARTIFACT_TYPES, type ArtifactType } from '#shared/artifact'
+import { MASCOT_STATES, type MascotState } from '#shared/mascot'
+import { createDemoArtifact } from '~/composables/artifacts/demo'
+import { ARTIFACT_ICONS } from '~/composables/artifacts/icons'
+import { demoLine } from '~/composables/companion/mock'
 
 /** Stage directions for trying things out. Every button dispatches the same events a backend would. */
 const workspace = useWorkspaceStore()

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReviewArtifact } from '~/types/artifact'
+import type { ReviewArtifact } from '#shared/artifact'
 
 const props = defineProps<{ artifact: ReviewArtifact; expanded: boolean; settled: boolean }>()
 

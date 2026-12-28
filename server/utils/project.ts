@@ -1,0 +1,180 @@
+import { type ChildProcess, execFile, spawn } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import type { TestResultsData } from '#shared/artifact'
+import { mediaDir } from './media'
+
+/** An optional `atelier.json` in the project says how to run it. The defaults suit Vite and Vitest. */
+const Settings = z.object({
+  name: z.string().optional(),
+  /** Starts the app on {port}. */
+  dev: z.string().default('npx vite --host 127.0.0.1 --port {port} --strictPort'),
+  /** Writes a Vitest or Jest JSON report to {report}. */
+  test: z.string().default('npx vitest run --reporter=json --outputFile={report}'),
+})
+
+const Report = z.object({
+  testResults: z.array(z.object({
+    name: z.string(),
+    message: z.string().optional(),
+    assertionResults: z.array(z.object({
+      title: z.string(),
+      status: z.string(),
+      duration: z.number().nullish(),
+      failureMessages: z.array(z.string()).nullish(),
+    })),
+  })),
+})
+
+/** Project code gets a plain environment, without this app's keys and settings. */
+function plainEnvironment() {
+  const keep = ['PATH', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'SHELL', 'ComSpec', 'PATHEXT']
+  return Object.fromEntries(keep.flatMap(key => (process.env[key] ? [[key, process.env[key]!]] : [])))
+}
+
+/** A folder the companion works in. `projects.ts` keeps track of which ones there are. */
+export class Project {
+  readonly root: string
+  readonly name: string
+  private readonly settings: z.infer<typeof Settings>
+  private app: { process: ChildProcess; url: string } | null = null
+  private starting: Promise<string> | null = null
+
+  constructor(folder: string) {
+    this.root = resolve(folder)
+    const file = join(this.root, 'atelier.json')
+    this.settings = Settings.parse(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {})
+    this.name = this.settings.name ?? basename(this.root)
+  }
+
+  /** A short path for showing, or null when it lies outside the project. */
+  local(path: string) {
+    const inside = relative(this.root, resolve(this.root, path))
+    return inside.startsWith('..') || isAbsolute(inside) ? null : inside.replaceAll('\\', '/')
+  }
+
+  private git(...args: string[]) {
+    return new Promise<string>((done, fail) => {
+      execFile('git', args, { cwd: this.root, maxBuffer: 32 * 1024 * 1024 }, (error, out) => {
+        // `--no-index` exits with 1 when there is a difference, which is the point.
+        if (error && !(args.includes('--no-index') && error.code === 1)) fail(error)
+        else done(out)
+      })
+    })
+  }
+
+  /** Everything that is not committed yet, new files included. */
+  async changes(paths: string[] = []) {
+    const only = paths.map(path => this.local(path)).filter(path => path !== null)
+    // The project may be one folder of a larger repository.
+    if (!only.length) only.push('.')
+    const branch = (await this.git('branch', '--show-current')).trim() || 'detached'
+    const tracked = await this.git('diff', '--relative', 'HEAD', '--', ...only)
+    const added = (await this.git('ls-files', '--others', '--exclude-standard', '--', ...only)).split('\n').filter(Boolean)
+    const fresh = await Promise.all(added.map(path => this.git('diff', '--no-index', '--', '/dev/null', path)))
+    return { branch, patch: [tracked, ...fresh].filter(Boolean).join('') }
+  }
+
+  async test(signal: AbortSignal): Promise<TestResultsData> {
+    const report = join(mediaDir, `${randomUUID()}.json`)
+    let output = ''
+    await new Promise<void>((done, fail) => {
+      const run = this.spawn(this.settings.test.replace('{report}', report))
+      const stop = () => this.kill(run)
+      const timer = setTimeout(stop, 180_000)
+      signal.addEventListener('abort', stop, { once: true })
+      run.stdout?.on('data', (data) => { output += data })
+      run.stderr?.on('data', (data) => { output += data })
+      run.on('error', fail)
+      run.on('close', () => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', stop)
+        done()
+      })
+    })
+    const text = await readFile(report, 'utf8').catch(() => {
+      throw new Error(`The tests did not produce a report.\n${output.slice(-2000)}`)
+    })
+    const { testResults } = Report.parse(JSON.parse(text))
+    return {
+      command: this.settings.test.split(' --')[0]!.replace(/^npx /, ''),
+      suites: testResults.map(suite => ({
+        file: this.local(suite.name) ?? basename(suite.name),
+        // A file that does not even load has a message and no tests.
+        cases: suite.assertionResults.length
+          ? suite.assertionResults.map(test => ({
+              name: test.title,
+              status: test.status === 'passed' ? 'passed' as const : test.status === 'failed' ? 'failed' as const : 'skipped' as const,
+              ms: Math.round(test.duration ?? 0),
+              error: test.failureMessages?.[0]?.split('\n')[0],
+            }))
+          : [{ name: basename(suite.name), status: 'failed' as const, ms: 0, error: suite.message?.split('\n')[0] }],
+      })),
+    }
+  }
+
+  /** Starts the app if it is not running yet and returns its address. */
+  url() {
+    if (this.app) return Promise.resolve(this.app.url)
+    return (this.starting ??= this.start().finally(() => { this.starting = null }))
+  }
+
+  private async start() {
+    const port = await freePort()
+    const url = `http://127.0.0.1:${port}`
+    const run = this.spawn(this.settings.dev.replace('{port}', String(port)))
+    let output = ''
+    let running = true
+    run.stdout?.on('data', (data) => { output = (output + data).slice(-4000) })
+    run.stderr?.on('data', (data) => { output = (output + data).slice(-4000) })
+    run.on('error', () => { running = false })
+    run.on('close', () => {
+      running = false
+      this.app = null
+    })
+    for (let tries = 0; tries < 150 && running; tries++) {
+      if (await fetch(url).then(r => r.ok, () => false)) {
+        this.app = { process: run, url }
+        return url
+      }
+      await new Promise(done => setTimeout(done, 200))
+    }
+    this.kill(run)
+    // Newer tools refuse to run twice for one project, and say where the first one is. That one is just as good.
+    const other = /another[^]*?(http:\/\/(?:localhost|127\.0\.0\.1):\d+)/i.exec(output)?.[1]
+    if (other && await fetch(other).then(r => r.ok, () => false)) return other
+    throw new Error(`The app did not start.\n${output}`)
+  }
+
+  private spawn(command: string) {
+    // Its own process group, so stopping it also stops what it started.
+    return spawn(command, { cwd: this.root, shell: true, env: plainEnvironment(), detached: process.platform !== 'win32' })
+  }
+
+  private kill(child: ChildProcess) {
+    if (!child.pid || child.exitCode !== null) return
+    try {
+      if (process.platform === 'win32') child.kill()
+      else process.kill(-child.pid)
+    } catch { /* It was already gone. */ }
+  }
+
+  stop() {
+    if (this.app) this.kill(this.app.process)
+  }
+}
+
+function freePort() {
+  return new Promise<number>((done, fail) => {
+    const probe = createServer()
+    probe.on('error', fail)
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address()
+      probe.close(() => (address && typeof address === 'object' ? done(address.port) : fail(new Error('No free port'))))
+    })
+  })
+}

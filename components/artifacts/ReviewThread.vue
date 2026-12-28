@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReviewComment, ReviewStatus } from '~/types/artifact'
+import type { ReviewComment, ReviewStatus } from '#shared/artifact'
 
 /** One comment with everything said about it, and what you can do with it now. */
 const props = defineProps<{

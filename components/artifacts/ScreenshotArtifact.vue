@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ScreenshotArtifact } from '~/types/artifact'
+import type { ScreenshotArtifact } from '#shared/artifact'
 
 defineProps<{ artifact: ScreenshotArtifact; expanded: boolean; settled: boolean }>()
 

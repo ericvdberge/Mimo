@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown } from '@lucide/vue'
-import type { ConnectionState } from '~/stores/workspace'
+import type { ConnectionState } from '~/composables/useWorkspaceStore'
 
 const workspace = useWorkspaceStore()
 const phrases = usePhrases()

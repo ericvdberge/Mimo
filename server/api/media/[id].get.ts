@@ -1,6 +1,5 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { mediaFile } from '../../lib/media'
 
 /** Serves what the companion made. Films need ranges, or the player cannot jump around in them. */
 export default defineEventHandler(async (event) => {

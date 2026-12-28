@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeft, Check, CornerLeftUp, Folder, FolderCode, FolderPlus, X } from '@lucide/vue'
-import type { ProjectInfo } from '~/services/companion/types'
+import type { ProjectInfo } from '#shared/companion'
 
 /** Which project Mimo works in: one it knows, or another folder on this machine. */
 const workspace = useWorkspaceStore()

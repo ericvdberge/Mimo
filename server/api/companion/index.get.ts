@@ -1,6 +1,4 @@
-import type { CompanionStatus } from '~/services/companion/types'
-import { listProjects } from '../../lib/projects'
-import { voiceInstalled, warmUp } from '../../lib/voice'
+import type { CompanionStatus } from '#shared/companion'
 
 /** Tells the page what it can count on, and gets the voice ready while someone looks around. */
 export default defineEventHandler((): CompanionStatus => {

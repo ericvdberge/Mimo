@@ -5,9 +5,11 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   devtools: { enabled: false },
   modules: ['@pinia/nuxt'],
-  css: ['~/assets/css/main.css'],
+  css: ['~/assets/main.css'],
   // Names stay short: <GlassPanel>, not <UiGlassPanel>.
   components: [{ path: '~/components', pathPrefix: false }],
+  // The `use*` files of every part work everywhere without an import. The rest is imported by name.
+  imports: { dirs: ['composables/*/use*.ts'] },
   typescript: { strict: true, tsConfig: { exclude: ['../playground', '../.playground', '../.voice'] } },
   ignore: ['playground/**', '.playground/**', '.voice/**'],
   /** Each of these can be set in `.env`; the README explains them. */

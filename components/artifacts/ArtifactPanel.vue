@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Maximize2, Minimize2, X } from '@lucide/vue'
-import type { Artifact, OpenPanel } from '~/types/artifact'
+import type { Artifact, OpenPanel } from '#shared/artifact'
+import { ARTIFACT_ICONS } from '~/composables/artifacts/icons'
 
 /**
  * The glass every artifact arrives in: title, expand, put away, and drag. Its

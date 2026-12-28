@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { listFolders } from '../../lib/projects'
 
 const Query = z.object({ path: z.string().min(1).max(4096).default('~') })
 

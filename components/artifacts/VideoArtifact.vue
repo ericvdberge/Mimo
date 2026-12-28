@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Maximize, Pause, Play } from '@lucide/vue'
-import type { VideoArtifact } from '~/types/artifact'
+import type { VideoArtifact } from '#shared/artifact'
 
 const props = defineProps<{ artifact: VideoArtifact; expanded: boolean; settled: boolean }>()
 

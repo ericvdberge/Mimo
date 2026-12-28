@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createMascotRig, type MascotRig } from '~/lib/mascot/rig'
+import { createMascotRig, type MascotRig } from '~/composables/mascot/rig'
 
 /** Builds the character and puts it in the scene. The animator owns it from there. */
 const emit = defineEmits<{ ready: [rig: MascotRig] }>()
