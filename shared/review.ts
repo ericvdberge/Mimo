@@ -1,0 +1,65 @@
+import type { DiffSpot } from './artifact'
+
+/** What a step in a scene looks like. */
+export const SCENE_ICONS = ['person', 'screen', 'button', 'message', 'code', 'server', 'database', 'file', 'queue', 'check', 'lock', 'clock', 'network', 'robot', 'test'] as const
+export type SceneIcon = (typeof SCENE_ICONS)[number]
+
+/** One moment in the story of a change: what happens, step by step. */
+export interface Scene {
+  /** What it comes down to, in one plain sentence. */
+  line: string
+  steps: {
+    icon: SceneIcon
+    /** The person or part that does it. */
+    who: string
+    does: string
+    /** Here it goes wrong, so the steps after this one are never reached. */
+    trouble?: boolean
+  }[]
+}
+
+/** 3 read closely, 2 walk through, 1 skim. */
+export type Focus = 1 | 2 | 3
+
+/** One functional change, with only the lines that belong to it. */
+export interface WalkPart {
+  id: number
+  title: string
+  goal: string
+  focus: Focus
+  /** In the order to read them. */
+  files: string[]
+  patch: string
+  /** Files with nothing to read, or far too much, and how many lines that is about. */
+  unread: Record<string, { why: 'generated' | 'binary'; added: number; removed: number }>
+}
+
+/** Something Mimo noticed while reading. */
+export interface WalkNote extends DiffSpot {
+  part: number
+  title: string
+  text: string
+}
+
+/** A set of changes to go through together, part by part. */
+export interface Walk {
+  id: string
+  /** Such as “PR 5”, or the name of a branch. */
+  name: string
+  isDemo: boolean
+  project?: string
+  /** The pull request it is about. `github` is true when comments can be sent there. */
+  pull?: { number: number; title: string; url: string; github: boolean }
+  /** True when this is what the project folder holds now, so Mimo can change it. */
+  live: boolean
+  files: number
+  before: Scene
+  after: Scene
+  parts: WalkPart[]
+  notes: WalkNote[]
+}
+
+/** A comment on its way to GitHub. */
+export interface OutgoingComment extends DiffSpot {
+  text: string
+}

@@ -313,9 +313,7 @@ function createWindow(): PresentableProp {
 }
 
 /** A note that unrolls downward. */
-function createNote(): PresentableProp {
-  const width = 0.36
-  const height = 0.5
+function createNote(width = 0.36, height = 0.5): PresentableProp {
   const object = new Group()
   const sheet = new Group()
   const paper = slab(width, height, 0.014, PAPER, 0.006)
@@ -361,7 +359,9 @@ export function createProp(artifact: Artifact): PresentableProp {
     ),
     'review': () => createReview(artifact.type === 'review' ? artifact.data.comments.map(c => c.status === 'fixed') : []),
     'live-preview': createWindow,
-    'activity': createNote,
+    'activity': () => createNote(),
+    'story': () => createScreen(),
+    'parts': () => createNote(0.58, 0.48),
   }
   const prop = build[artifact.type]()
   prop.setOpen(0)

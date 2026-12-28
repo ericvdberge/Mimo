@@ -12,6 +12,8 @@ export const DRAWER_FOR: Record<ArtifactType, DrawerName> = {
   'review': 'middle',
   'live-preview': 'bottom',
   'activity': 'bottom',
+  'story': 'top',
+  'parts': 'bottom',
 }
 
 /**

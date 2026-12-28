@@ -11,10 +11,13 @@ export interface DiffLine {
 
 export interface DiffFile {
   path: string
+  /** What it was called before, if it was moved. */
+  from?: string
   isNew: boolean
   added: number
   removed: number
-  hunks: { header: string; lines: DiffLine[] }[]
+  /** `follows` when there is nothing between this one and the one before it. */
+  hunks: { header: string; follows: boolean; lines: DiffLine[] }[]
 }
 
 /** Reads the output of `git diff`. Covers edits, additions and deletions of text files. */
@@ -37,11 +40,16 @@ export function parseUnifiedDiff(patch: string): DiffFile[] {
       file.isNew = true
       continue
     }
+    if (!hunk && raw.startsWith('rename from ')) {
+      file.from = raw.slice('rename from '.length)
+      continue
+    }
     const range = raw.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/)
     if (range) {
+      const follows = !!hunk && Number(range[2]) === newNumber
       oldNumber = Number(range[1])
       newNumber = Number(range[2])
-      hunk = { header: range[3] ?? '', lines: [] }
+      hunk = { header: range[3] ?? '', follows, lines: [] }
       file.hunks.push(hunk)
       continue
     }
@@ -53,6 +61,9 @@ export function parseUnifiedDiff(patch: string): DiffFile[] {
     } else if (raw.startsWith('-')) {
       file.removed++
       hunk.lines.push({ kind: 'remove', text, oldNumber: oldNumber++ })
+    } else if (raw.startsWith('~')) {
+      // New, but for another part of a walk. Here it is only what stands around it.
+      hunk.lines.push({ kind: 'context', text, newNumber: newNumber++ })
     } else {
       hunk.lines.push({ kind: 'context', text, oldNumber: oldNumber++, newNumber: newNumber++ })
     }

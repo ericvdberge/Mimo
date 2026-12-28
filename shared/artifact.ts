@@ -1,3 +1,5 @@
+import type { Scene } from './review'
+
 export const ARTIFACT_TYPES = [
   'video',
   'git-diff',
@@ -6,6 +8,8 @@ export const ARTIFACT_TYPES = [
   'review',
   'live-preview',
   'activity',
+  'story',
+  'parts',
 ] as const
 
 export type ArtifactType = (typeof ARTIFACT_TYPES)[number]
@@ -37,7 +41,12 @@ export interface GitDiffData {
   message: string
   /** A plain unified diff, exactly as `git diff` prints it. */
   patch: string
+  /** Set when this is one part of the changes you are going through together. */
+  part?: PartRef
 }
+
+/** One part of a walk. The walk itself is in `useWalkStore`. */
+export interface PartRef { walk: string; id: number }
 
 export interface ScreenshotData {
   src: string
@@ -79,11 +88,17 @@ export interface DiffSpot {
 
 export interface ReviewComment extends DiffSpot {
   id: string
+  /** A few words that say what it is about. Only Mimo's own have one. */
+  title?: string
   status: ReviewStatus
   /** What was said about it, oldest first. */
   messages: { by: 'you' | 'mimo'; text: string }[]
   /** The panel with the changes it was placed on. Mimo keeps that one up to date. */
   diff?: string
+  /** Set when it is about changes you are going through together. */
+  part?: PartRef
+  /** True once it is on GitHub, as part of a draft review. */
+  sent?: boolean
   /** Its place in the queue. The lowest goes first. */
   turn?: number
   /** What it was before it went into the queue, in case you take it out again. */
@@ -92,6 +107,8 @@ export interface ReviewComment extends DiffSpot {
 
 export interface ReviewData {
   comments: ReviewComment[]
+  /** The walk these belong to. The panel then shows what is left of it. */
+  walk?: string
 }
 
 export interface LivePreviewData {
@@ -104,6 +121,12 @@ export interface ActivityData {
   steps: { label: string; detail?: string; status: 'done' | 'active' | 'queued'; time?: string }[]
 }
 
+/** What a set of changes is about, as a short film: how it was, and how it is now. */
+export interface StoryData { walk: string; before: Scene; after: Scene }
+
+/** The parts a set of changes consists of. */
+export interface PartsData { walk: string }
+
 export type VideoArtifact = ArtifactBase<'video', VideoData>
 export type GitDiffArtifact = ArtifactBase<'git-diff', GitDiffData>
 export type ScreenshotArtifact = ArtifactBase<'screenshot', ScreenshotData>
@@ -111,6 +134,9 @@ export type TestResultsArtifact = ArtifactBase<'test-results', TestResultsData>
 export type ReviewArtifact = ArtifactBase<'review', ReviewData>
 export type LivePreviewArtifact = ArtifactBase<'live-preview', LivePreviewData>
 export type ActivityArtifact = ArtifactBase<'activity', ActivityData>
+
+export type StoryArtifact = ArtifactBase<'story', StoryData>
+export type PartsArtifact = ArtifactBase<'parts', PartsData>
 
 export type Artifact =
   | VideoArtifact
@@ -120,6 +146,8 @@ export type Artifact =
   | ReviewArtifact
   | LivePreviewArtifact
   | ActivityArtifact
+  | StoryArtifact
+  | PartsArtifact
 
 /** Where a panel lives: beside the mascot, or wherever the user dragged it. */
 export type PanelDock = 'right' | 'left' | 'free'

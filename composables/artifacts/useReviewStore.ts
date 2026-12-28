@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import type { DiffSpot, GitDiffArtifact, ReviewArtifact, ReviewComment } from '#shared/artifact'
-import type { CompanionEvent } from '#shared/companion'
+import type { DiffSpot, GitDiffArtifact, PartRef, ReviewArtifact, ReviewComment } from '#shared/artifact'
+import type { CompanionEvent, PartUpdate } from '#shared/companion'
 import { followSpot, parseUnifiedDiff } from '#shared/diff'
 
 /**
@@ -10,6 +10,7 @@ import { followSpot, parseUnifiedDiff } from '#shared/diff'
 export const useReviewStore = defineStore('review', () => {
   const workspace = useWorkspaceStore()
   const artifacts = useArtifactsStore()
+  const walks = useWalkStore()
   const phrases = usePhrases()
 
   /** True after Stop, or when something went wrong. Mimo then waits until you say to go on. */
@@ -25,9 +26,11 @@ export const useReviewStore = defineStore('review', () => {
     .sort((a, b) => a.turn! - b.turn!))
   const next = computed(() => queue.value.find(comment => comment.status === 'queued'))
 
-  /** The panel that collects your comments on changes like these: one per project, and one for the samples. */
-  const reviewId = (diff: GitDiffArtifact) => `comments-${diff.project ?? 'samples'}`
+  /** The panel that collects your comments on changes like these: one per project, one for the samples, and one for every walk. */
+  const reviewId = (diff: GitDiffArtifact) => `comments-${diff.data.part?.walk ?? diff.project ?? 'samples'}`
   const reviewOf = (diff: GitDiffArtifact) => reviews.value.find(review => review.id === reviewId(diff))
+  /** The comments on exactly these changes. In a walk the same line can be on show in two parts. */
+  const commentsOn = (diff: GitDiffArtifact) => reviewOf(diff)?.data.comments.filter(comment => comment.part?.id === diff.data.part?.id) ?? []
   const homeOf = (comment: ReviewComment) => reviews.value.find(review => review.data.comments.includes(comment))
 
   function enqueue(comment: ReviewComment) {
@@ -38,22 +41,23 @@ export const useReviewStore = defineStore('review', () => {
     comment.turn = ++turns
   }
 
-  /** Leaves a comment on a line. Mimo picks it up as soon as it has a moment. */
-  function place(diff: GitDiffArtifact, spot: DiffSpot, text: string) {
+  /** Leaves a comment on a line. Mimo picks it up as soon as it has a moment, unless you only want to keep it. */
+  function place(diff: GitDiffArtifact, spot: DiffSpot, text: string, keep = false) {
+    const { part } = diff.data
     if (!reviewOf(diff)) {
       artifacts.add({
         id: reviewId(diff),
         type: 'review',
-        title: phrases.value.ui.yourRemarks,
+        title: part ? phrases.value.ui.whatIsLeft : phrases.value.ui.yourRemarks,
         detail: diff.data.branch,
         isDemo: diff.isDemo,
         project: diff.project,
-        data: { comments: [] },
+        data: { comments: [], walk: part?.walk },
       })
     }
     const { comments } = reviewOf(diff)!.data
-    comments.push({ ...spot, id: crypto.randomUUID(), status: 'open', messages: [{ by: 'you', text }], diff: diff.id })
-    enqueue(comments.at(-1)!)
+    comments.push({ ...spot, id: crypto.randomUUID(), status: 'open', messages: [{ by: 'you', text }], diff: diff.id, part })
+    if (!keep) enqueue(comments.at(-1)!)
   }
 
   /** Says something back. That puts the comment in the queue again. */
@@ -69,9 +73,15 @@ export const useReviewStore = defineStore('review', () => {
     comment.messages.pop()
     if (comment.messages.length) comment.status = comment.before ?? 'open'
     else if (review) {
-      review.data.comments = review.data.comments.filter(({ id }) => id !== comment.id)
-      if (!review.data.comments.length && !artifacts.panel(review.id)) artifacts.forget(review.id)
+      remove(comment)
+      if (!review.data.comments.length && !review.data.walk && !artifacts.panel(review.id)) artifacts.forget(review.id)
     }
+  }
+
+  /** Takes a comment off the list, such as a note of Mimo you do not agree with. */
+  function remove(comment: ReviewComment) {
+    const review = homeOf(comment)
+    if (review) review.data.comments = review.data.comments.filter(({ id }) => id !== comment.id)
   }
 
   /** Whatever Mimo was busy with goes back in line. */
@@ -84,7 +94,7 @@ export const useReviewStore = defineStore('review', () => {
     paused.value = queue.value.length > 0
   }
 
-  function answer({ id, text, fixed, changes }: Omit<Extract<CompanionEvent, { type: 'comment' }>, 'type'>) {
+  function answer({ id, text, fixed, changes, parts }: Omit<Extract<CompanionEvent, { type: 'comment' }>, 'type'>) {
     // You may have thrown it away in the meantime.
     const comment = reviews.value.flatMap(review => review.data.comments).find(comment => comment.id === id)
     if (!comment) return
@@ -94,6 +104,7 @@ export const useReviewStore = defineStore('review', () => {
     else comment.messages.push({ by: 'mimo', text })
     comment.status = fixed ? 'fixed' : 'open'
 
+    if (parts && comment.part) updateWalk(comment.part, parts)
     const diff = comment.diff && artifacts.byId.get(comment.diff)
     if (changes && diff && diff.type === 'git-diff') {
       Object.assign(diff.data, changes)
@@ -104,10 +115,23 @@ export const useReviewStore = defineStore('review', () => {
   /** The code has moved, so the comments on it move along. */
   function follow(diff: GitDiffArtifact) {
     const files = parseUnifiedDiff(diff.data.patch)
-    for (const comment of reviewOf(diff)?.data.comments ?? []) {
+    for (const comment of commentsOn(diff)) {
       if (comment.diff === diff.id) followSpot(files, comment)
     }
   }
 
-  return { paused, queue, next, reviewOf, homeOf, place, reply, takeBack, letGo, pause, answer }
+  /** A fix for one part can change others too, so every panel and comment that shows them follows. */
+  function updateWalk({ walk }: PartRef, parts: PartUpdate[]) {
+    const again = walks.update(walk, parts)
+    const comments = reviews.value.find(review => review.data.walk === walk)?.data.comments ?? []
+    for (const { id, patch } of parts) {
+      const files = parseUnifiedDiff(patch)
+      for (const comment of comments) if (comment.part?.id === id) followSpot(files, comment)
+      const diff = artifacts.byId.get(`${walk}-${id}`)
+      if (diff?.type === 'git-diff') diff.data.patch = patch
+    }
+    if (again.length) workspace.say(phrases.value.lookAgain(again))
+  }
+
+  return { paused, queue, next, reviewOf, commentsOn, homeOf, place, reply, takeBack, remove, letGo, pause, answer }
 })

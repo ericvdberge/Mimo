@@ -155,7 +155,10 @@ export const FAILING_TESTS: TestResultsData = {
       }),
 }
 
-const LIBRARY: { [T in ArtifactType]: Omit<Extract<Artifact, { type: T }>, 'id'> } = {
+/** What there is a sample of. The panels of a walk belong together, so those are in `demo-walk.ts`. */
+export type SampleType = Exclude<ArtifactType, 'story' | 'parts'>
+
+const LIBRARY: { [T in SampleType]: Omit<Extract<Artifact, { type: T }>, 'id'> } = {
   'video': {
     type: 'video',
     title: 'Watering flow',
@@ -269,7 +272,7 @@ const LIBRARY: { [T in ArtifactType]: Omit<Extract<Artifact, { type: T }>, 'id'>
 let serial = 0
 
 /** A fresh copy each time, so several of the same kind can be on stage together. */
-export function createDemoArtifact(type: ArtifactType, data?: TestResultsData): Artifact {
+export function createDemoArtifact(type: SampleType, data?: TestResultsData): Artifact {
   const artifact = { id: `demo-${type}-${++serial}`, ...LIBRARY[type] } as Artifact
   if (data && artifact.type === 'test-results') return { ...artifact, data }
   // You can answer these, so every copy needs comments of its own.

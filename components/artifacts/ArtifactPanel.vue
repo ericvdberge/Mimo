@@ -89,8 +89,8 @@ function onKeydown(event: KeyboardEvent) {
       @keydown="onKeydown"
     >
       <component :is="ARTIFACT_ICONS[artifact.type]" :size="17" :stroke-width="1.75" class="shrink-0 text-violet" />
-      <h2 class="shrink-0 text-[14.5px] font-medium tracking-[-0.01em]">{{ artifact.title }}</h2>
-      <p class="min-w-0 truncate text-[13px] text-soft">{{ artifact.detail }}</p>
+      <h2 class="min-w-0 truncate text-[14.5px] font-medium tracking-[-0.01em]">{{ artifact.title }}</h2>
+      <p class="min-w-0 shrink-[99] truncate text-[13px] text-soft">{{ artifact.detail }}</p>
       <span v-if="artifact.isDemo" class="ml-auto shrink-0 rounded-full bg-mist px-2.5 py-0.5 text-[12px] text-violet" title="This is demonstration data">Sample</span>
       <div class="flex shrink-0" :class="!artifact.isDemo && 'ml-auto'">
         <IconButton size="sm" :icon="panel.expanded ? Minimize2 : Maximize2" :label="panel.expanded ? phrases.ui.shrink : phrases.ui.expand" @click="toggleExpanded(panel.id)" />

@@ -1,0 +1,221 @@
+import { randomUUID } from 'node:crypto'
+import { parseUnifiedDiff, spotOf } from '#shared/diff'
+import type { PartUpdate } from '#shared/companion'
+import type { Focus, Scene, Walk, WalkNote, WalkPart } from '#shared/review'
+import { carryOver, type ChangedFile, type Claim, divide, type Division, isChange, linesOf, partsIn, patchOf, readChanges } from './division'
+import { findPullRequest, mainBranch, type PullRequest } from './github'
+import type { Project } from './project'
+
+/** Changes that Claude opened to read, before it has divided them. */
+export interface Reading {
+  name: string
+  pull?: PullRequest
+  /** The commit it is compared with, and the last one it consists of. */
+  base: string
+  head: string
+  /** True when it is what the folder holds, uncommitted work included. */
+  live: boolean
+  files: ChangedFile[]
+  /** How many lines of each file Claude has seen. */
+  seen: Map<string, number>
+}
+
+export interface OpenWalk extends Omit<Reading, 'seen'> {
+  project: Project
+  division: Division
+  /** The files of each part, in the order to read them. */
+  order: string[][]
+}
+
+/** The last thing Claude opened in each project. */
+const readings = new WeakMap<Project, Reading>()
+/** Everything handed over since the app started, by id. */
+const walks = new Map<string, OpenWalk>()
+
+export const readingIn = (project: Project) => readings.get(project)
+export const findWalk = (id: string) => walks.get(id)
+
+const headOf = async (project: Project) => (await project.git('rev-parse', 'HEAD')).trim()
+
+/** Opens a pull request, or everything on this branch that is not in the main one. */
+export async function openChanges(project: Project, number?: number): Promise<Reading> {
+  const here = await headOf(project)
+  let reading: Omit<Reading, 'files' | 'seen'>
+  if (number) {
+    const pull = await findPullRequest(project, number)
+    reading = { name: `PR ${number}`, pull, base: pull.base, head: pull.head, live: pull.head === here }
+  }
+  else {
+    const main = await mainBranch(project)
+    const base = main ? (await project.git('merge-base', main, 'HEAD')).trim() : here
+    const branch = (await project.git('branch', '--show-current')).trim()
+    reading = { name: branch || here.slice(0, 7), base, head: here, live: true }
+  }
+  const files = readChanges(await project.compare(reading.base, reading.live ? undefined : reading.head))
+  if (!files.length) throw new Error('There is nothing to review: no changes were found.')
+  const open = { ...reading, files, seen: new Map<string, number>() }
+  readings.set(project, open)
+  return open
+}
+
+/** Whether the folder still holds these changes. Someone may have switched branches in the meantime. */
+export async function isLive(walk: { live: boolean; head: string; project: Project }) {
+  return walk.live && walk.project.git('merge-base', '--is-ancestor', walk.head, 'HEAD').then(() => true, () => false)
+}
+
+// Reading -------------------------------------------------------------------
+
+/** About how much Claude can take in with one answer from a tool. */
+const PAGE = 45_000
+
+const hasLines = (file: ChangedFile) => !file.unread && linesOf(file).some(isChange)
+
+function describe(file: ChangedFile) {
+  const about = [
+    file.from ? `was ${file.from}` : file.status !== 'changed' && file.status,
+    file.unread ? `${file.unread}, not shown` : !hasLines(file) && 'nothing changed inside',
+  ].filter(Boolean).join(', ')
+  return `- ${file.path} (+${file.added} -${file.removed}${about && `, ${about}`})`
+}
+
+/** The list of files, for a start. */
+export function overviewOf({ files }: Reading) {
+  const lines = files.reduce((sum, file) => sum + file.added + file.removed, 0)
+  return `${files.length} changed files, ${lines} changed lines:\n${files.map(describe).join('\n')}`
+}
+
+export const unreadFiles = ({ files, seen }: Reading) => files.filter(file => hasLines(file) && (seen.get(file.path) ?? 0) < linesOf(file).length)
+
+/**
+ * The next page of the changes. The number in front of a line is its place in
+ * the diff of that file, not in the file itself: that way every line has one,
+ * also those that were taken out.
+ */
+export function readOn(reading: Reading, path?: string, from = 1) {
+  const one = path && reading.files.find(file => file.path === path)
+  if (path && !one) throw new Error(`${path} is not one of the changed files.`)
+  if (one && !hasLines(one)) return `${describe(one)}\nThere are no lines to read in this one.`
+  const out: string[] = []
+  let size = 0
+  for (const file of one ? [one] : unreadFiles(reading)) {
+    const lines = linesOf(file)
+    let n = one ? from : (reading.seen.get(file.path) ?? 0) + 1
+    if (n > lines.length || size > PAGE) break
+    out.push(`\n=== ${file.path}${n > 1 ? `, from ${n}` : ''}`)
+    const titles = new Map<number, string>()
+    let start = 1
+    for (const hunk of file.hunks) {
+      titles.set(start, `@@ ${hunk.title}`.trim())
+      start += hunk.lines.length
+    }
+    for (; n <= lines.length && size <= PAGE; n++) {
+      const title = titles.get(n)
+      const line = `${n}${lines[n - 1]![0]} ${lines[n - 1]!.slice(1, 400)}`
+      if (title) out.push(title)
+      out.push(line)
+      size += line.length + (title?.length ?? 0) + 2
+    }
+    reading.seen.set(file.path, Math.max(reading.seen.get(file.path) ?? 0, n - 1))
+  }
+  const left = unreadFiles(reading)
+  out.push('', left.length ? `Not everything has been read. Still to come: ${left.map(file => file.path).join(', ')}.` : 'That was everything.')
+  return out.join('\n').trim()
+}
+
+/** A whole file as it is in changes that are not in the folder. */
+export async function readFileIn({ head }: Pick<Reading, 'head'>, project: Project, path: string, from = 1) {
+  const local = project.local(path)
+  if (!local) throw new Error('Only files inside the project are available here.')
+  const lines = (await project.git('show', `${head}:./${local}`)).split('\n')
+  let size = 0
+  const shown = lines.slice(from - 1).filter(line => (size += Math.min(line.length, 400) + 1) <= PAGE).map(line => line.slice(0, 400))
+  const last = from - 1 + shown.length
+  return `${shown.join('\n')}${last < lines.length ? `\n\nThis goes on at line ${last + 1} of ${lines.length}.` : ''}`
+}
+
+// Going through it ----------------------------------------------------------
+
+export interface PartPlan {
+  title: string
+  goal: string
+  focus: Focus
+  changes: Claim[]
+  notes: { file: string; line: number; title: string; text: string }[]
+}
+
+/** Divides what was read into parts. Every changed line has to be somewhere, once, or it says what is wrong. */
+export function startWalk(project: Project, projectId: string, reading: Reading, plan: { before: Scene; after: Scene; parts: PartPlan[] }): Walk {
+  const problems: string[] = []
+  const unread = unreadFiles(reading)
+  if (unread.length) problems.push(`You have not read all of it yet: ${unread.map(file => file.path).join(', ')}.`)
+  const { files } = reading
+  const divided = divide(files, plan.parts.map(part => part.changes))
+  problems.push(...divided.problems)
+  const { division } = divided
+
+  const order = plan.parts.map((part, i) => filesIn(files, division, i + 1, part.changes.map(({ file }) => file)))
+  const parts = plan.parts.map(({ title, goal, focus }, i): WalkPart => ({ title, goal, focus, ...contentsOf(files, division, i + 1, order[i]!) }))
+  const notes = plan.parts.flatMap(({ notes }, i) => notes.flatMap((note): WalkNote[] => {
+    const whole = files.find(({ path }) => path === note.file)
+    const shown = parseUnifiedDiff(parts[i]!.patch).find(({ path }) => path === note.file)
+    const line = whole && shown && numbered(whole)[note.line - 1]
+    const match = line && shown.hunks.flatMap(hunk => hunk.lines).find(({ kind, oldNumber, newNumber }) => kind === line.kind && oldNumber === line.old && newNumber === line.new)
+    if (!match) {
+      problems.push(`Part ${i + 1}: the note “${note.title}” is on line ${note.line} of ${note.file}, which is not in that part.`)
+      return []
+    }
+    return [{ ...spotOf(shown, match), part: i + 1, title: note.title, text: note.text }]
+  }))
+  if (problems.length) throw new Error(`Nothing was handed over yet. Put this right and try again:\n${problems.map(problem => `- ${problem}`).join('\n')}`)
+
+  const id = randomUUID()
+  const { name, pull, base, head, live } = reading
+  walks.set(id, { name, pull, base, head, live, files, project, division, order })
+  return {
+    id,
+    name,
+    isDemo: false,
+    project: projectId,
+    pull: pull && { number: pull.number, title: pull.title, url: pull.url, github: pull.github },
+    live,
+    files: files.length,
+    before: plan.before,
+    after: plan.after,
+    parts,
+    notes,
+  }
+}
+
+/** The lines of a file's diff with the numbers they have in the old and the new file. */
+function numbered(file: ChangedFile) {
+  return file.hunks.flatMap((hunk) => {
+    let [old, now] = [hunk.old, hunk.new]
+    return hunk.lines.map((line) => {
+      if (line[0] === '+') return { kind: 'add' as const, old: undefined, new: now++ }
+      if (line[0] === '-') return { kind: 'remove' as const, old: old++, new: undefined }
+      return { kind: 'context' as const, old: old++, new: now++ }
+    })
+  })
+}
+
+/** The files a part has something in, with the ones it was planned around first. */
+function filesIn(files: ChangedFile[], division: Division, part: number, planned: string[]) {
+  const mine = files.map(({ path }) => path).filter(path => partsIn(division, path).has(part))
+  return [...new Set([...planned.filter(path => mine.includes(path)), ...mine])]
+}
+
+function contentsOf(files: ChangedFile[], division: Division, id: number, order: string[]): PartUpdate {
+  const unread = files.flatMap(({ path, unread: why, added, removed }) => (why && order.includes(path) ? [[path, { why, added, removed }] as const] : []))
+  return { id, files: order, patch: patchOf(files, division, id, order), unread: Object.fromEntries(unread) }
+}
+
+/** Something was fixed for a comment on `part`. Returns every part that looks different now. */
+export async function refresh(walk: OpenWalk, part: number): Promise<PartUpdate[]> {
+  const contents = () => walk.order.map((order, i) => contentsOf(walk.files, walk.division, i + 1, order))
+  const before = contents()
+  const files = readChanges(await walk.project.compare(walk.base))
+  walk.division = carryOver(walk.files, walk.division, files, part)
+  walk.files = files
+  walk.order = walk.order.map((order, i) => filesIn(files, walk.division, i + 1, order))
+  return contents().filter((now, i) => now.patch !== before[i]!.patch)
+}

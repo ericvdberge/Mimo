@@ -38,6 +38,8 @@ export function useCompanion() {
   const mascot = useMascotStore()
   const artifacts = useArtifactsStore()
   const review = useReviewStore()
+  const walks = useWalkStore()
+  const walk = useWalk()
   const language = useLanguage()
   const phrases = usePhrases()
   const { setState, rest } = useMascot()
@@ -124,6 +126,11 @@ export function useCompanion() {
         aside = null
         if (workspace.caption.tone === 'activity') workspace.say('')
         await present(event.artifact)
+        break
+      case 'walk':
+        aside = null
+        if (workspace.caption.tone === 'activity') workspace.say('')
+        await walk.begin(event.walk)
         break
       case 'comment':
         aside = null
@@ -219,7 +226,7 @@ export function useCompanion() {
     if (!comment || !free.value) return
     const { text } = comment.messages.at(-1)!
     const diff = comment.diff && artifacts.byId.get(comment.diff)
-    const files = diff && diff.type === 'git-diff' ? parseUnifiedDiff(diff.data.patch).map(file => file.path) : []
+    const files = walks.partOf(comment.part)?.files ?? (diff && diff.type === 'git-diff' ? parseUnifiedDiff(diff.data.patch).map(file => file.path) : [])
     comment.status = 'working'
     workspace.log('user', text)
 
@@ -256,8 +263,9 @@ export function useCompanion() {
         if (controller.signal.aborted) return { outcome: 'stopped', said }
         if (event.type === 'say') said = event.text
         if (event.type === 'failed') failed = true
-        if (event.type === 'say' || event.type === 'present' || (event.type === 'state' && event.state === 'WORKING')) unanswered = null
-        if (event.type === 'present') {
+        const handsOver = event.type === 'present' || event.type === 'walk'
+        if (event.type === 'say' || handsOver || (event.type === 'state' && event.state === 'WORKING')) unanswered = null
+        if (handsOver) {
           await hands
           if (controller.signal.aborted) return { outcome: 'stopped', said }
           hands = dispatch(event)

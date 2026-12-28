@@ -48,6 +48,8 @@ const PREFERRED: Record<ArtifactType, { w: number; h: number }> = {
   'review': { w: 540, h: 500 },
   'live-preview': { w: 620, h: 500 },
   'activity': { w: 400, h: 384 },
+  'story': { w: 620, h: 440 },
+  'parts': { w: 600, h: 446 },
 }
 
 /** Lists stop growing once they are comfortable to read. Everything else takes the room there is. */
@@ -55,6 +57,8 @@ const LARGEST: Partial<Record<ArtifactType, { w: number; h: number }>> = {
   'test-results': { w: 780, h: 720 },
   'review': { w: 820, h: 760 },
   'activity': { w: 600, h: 480 },
+  'story': { w: 980, h: 640 },
+  'parts': { w: 860, h: 640 },
 }
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v))

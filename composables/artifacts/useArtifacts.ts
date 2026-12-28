@@ -1,5 +1,4 @@
-import type { ArtifactType } from '#shared/artifact'
-import { createDemoArtifact } from './demo'
+import { createDemoArtifact, type SampleType } from './demo'
 
 /** Actions the interface offers on artifacts. */
 export function useArtifacts() {
@@ -13,7 +12,7 @@ export function useArtifacts() {
     raise: store.raise,
     forget: store.forget,
     present,
-    presentDemo: (type: ArtifactType) => present(createDemoArtifact(type)),
+    presentDemo: (type: SampleType) => present(createDemoArtifact(type)),
     putAway,
     takeOut,
     toggleExpanded,

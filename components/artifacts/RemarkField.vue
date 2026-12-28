@@ -1,8 +1,13 @@
 <script setup lang="ts">
 /** Where you write a comment or a reply. Enter puts it in the queue, Escape puts it away. */
-defineProps<{ label: string; placeholder: string }>()
+defineProps<{
+  label: string
+  placeholder: string
+  /** Also offers to write it down without asking Mimo to do anything. */
+  keepable?: boolean
+}>()
 const text = defineModel<string>({ default: '' })
-const emit = defineEmits<{ submit: [text: string]; cancel: [] }>()
+const emit = defineEmits<{ submit: [text: string]; keep: [text: string]; cancel: [] }>()
 
 const phrases = usePhrases()
 const field = useTemplateRef<HTMLTextAreaElement>('field')
@@ -44,6 +49,7 @@ onMounted(() => {
     />
     <div class="mt-2 flex justify-end gap-1.5">
       <button type="button" class="rounded-full px-3 py-1.5 text-[13px] text-soft transition-colors hover:bg-ink/5 hover:text-ink" @click="emit('cancel')">{{ phrases.ui.cancel }}</button>
+      <button v-if="keepable" type="button" class="rounded-full px-3 py-1.5 text-[13px] text-violet transition-colors hover:bg-mist disabled:opacity-40" :disabled="!text.trim()" @click="emit('keep', text.trim())">{{ phrases.ui.keep }}</button>
       <button type="submit" class="rounded-full bg-violet px-3.5 py-1.5 text-[13px] text-white transition-opacity disabled:opacity-40" :disabled="!text.trim()">{{ phrases.ui.enqueue }}</button>
     </div>
   </form>

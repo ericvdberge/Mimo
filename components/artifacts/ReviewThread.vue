@@ -35,10 +35,11 @@ function reply(text: string) {
       <div class="min-w-0 flex-1"><slot /></div>
       <span class="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] leading-normal transition-colors duration-300" :class="STATUS_LOOK[comment.status]">
         <span v-if="comment.status === 'working'" class="busy size-1.5 rounded-full bg-violet" aria-hidden="true" />
-        {{ phrases.ui.status[comment.status] }}
+        {{ comment.sent && comment.status === 'open' ? phrases.ui.onGitHub : phrases.ui.status[comment.status] }}
       </span>
     </div>
     <slot name="code" />
+    <p v-if="comment.title" class="mt-2 font-medium">{{ comment.title }}</p>
     <p
       v-for="(message, i) in comment.messages"
       :key="i"
@@ -58,14 +59,12 @@ function reply(text: string) {
       @submit="reply"
       @cancel="replying = false"
     />
-    <button
-      v-else-if="comment.status !== 'working'"
-      type="button"
-      class="mt-1 ml-9 rounded-full px-3 py-1 text-[13px] text-violet transition-colors hover:bg-mist"
-      @click="comment.status === 'queued' ? review.takeBack(comment) : (replying = true)"
-    >
-      {{ comment.status === 'queued' ? phrases.ui.takeBack : phrases.ui.reply }}
-    </button>
+    <div v-else-if="comment.status !== 'working'" class="mt-1 ml-9 flex gap-1 text-[13px]">
+      <button type="button" class="rounded-full px-3 py-1 text-violet transition-colors hover:bg-mist" @click="comment.status === 'queued' ? review.takeBack(comment) : (replying = true)">
+        {{ comment.status === 'queued' ? phrases.ui.takeBack : phrases.ui.reply }}
+      </button>
+      <button v-if="comment.part && comment.status === 'open'" type="button" class="rounded-full px-3 py-1 text-soft transition-colors hover:bg-ink/5 hover:text-ink" @click="review.remove(comment)">{{ phrases.ui.leaveOut }}</button>
+    </div>
   </div>
 </template>
 

@@ -83,7 +83,7 @@ function removeAttachment(id: string) {
           ref="field"
           v-model="workspace.draft"
           rows="1"
-          class="min-w-0 flex-1 resize-none bg-transparent px-2 py-[8.5px] text-[16px] leading-[23px] outline-none placeholder:text-faint"
+          class="min-w-0 flex-1 resize-none bg-transparent px-2 py-[8.5px] text-[16px] leading-[23px] outline-none placeholder:truncate placeholder:text-faint"
           :placeholder="placeholder"
           :readonly="workspace.hearing"
           :aria-label="phrases.ui.message"
