@@ -149,5 +149,6 @@ export function createSampleEars(): Ears {
       yield { text: words.slice(0, said).join(' '), final: true }
     },
     finish: () => { finished = true },
+    forget: () => {},
   }
 }

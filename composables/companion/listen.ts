@@ -18,10 +18,15 @@ function tap(stream: MediaStream) {
   throw new MicrophoneError('This browser cannot read the microphone')
 }
 
-/** Opens the microphone and hands over what comes in, piece by piece. Resolves with a way to close it. */
+/** How loud you are close to each microphone, by its name. Another one, or another spot, makes that very different. */
+const CLOSE = 'mimo-close'
+const closeTo = (): Record<string, number> => JSON.parse(localStorage.getItem(CLOSE) ?? '{}')
+
+/** Opens the microphone and hands over what comes in, piece by piece. Resolves with its name and a way to close it. */
 async function openMicrophone(onPiece: (piece: Int16Array) => void, onLost: () => void) {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    // Without gain control. It turns up whatever there is while you are quiet, until the television is as loud as you.
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false },
   }).catch((error) => { throw new MicrophoneError(String(error)) })
   const { context, source } = tap(stream)
   const close = () => {
@@ -39,13 +44,15 @@ async function openMicrophone(onPiece: (piece: Int16Array) => void, onLost: () =
     close()
     throw error
   }
-  return close
+  return { name: stream.getAudioTracks()[0]!.label, close }
 }
 
-function loudness(piece: Int16Array) {
+/** How loud a piece is for showing, 0 to 1. What is too soft to be you does not show, so you can see that Mimo leaves it alone. */
+function loudness(piece: Int16Array, close = -28) {
   let sum = 0
   for (const sample of piece) sum += (sample / 32768) ** 2
-  return Math.min(1, Math.sqrt(sum / piece.length) * 7)
+  const decibels = 10 * Math.log10(sum / piece.length + 1e-12)
+  return Math.min(1, Math.max(0, (decibels - close) / 12 + 1))
 }
 
 /** How often in a row it may fail to pick up again before it gives up. */
@@ -63,24 +70,40 @@ export function createEars(): Ears {
     const tell = () => wake()
     const fail = (error: unknown) => { problem ??= error; tell() }
 
-    const url = new URL('/api/voice/listen', location.href)
-    url.protocol = url.protocol.replace('http', 'ws')
-    const line = (socket = new WebSocket(url))
-    line.binaryType = 'arraybuffer'
-    line.onmessage = ({ data }) => { heard.push(JSON.parse(data)); tell() }
-    line.onclose = () => fail(new Error('The recognizer hung up'))
+    let line: WebSocket | undefined
+    let close: number | undefined
+    let over = false
 
     // Words spoken while the socket is still opening are kept, not lost.
     const early: Int16Array[] = []
-    line.onopen = () => early.splice(0).forEach(piece => line.send(piece))
-
     let level = 0
-    const closing = openMicrophone((piece) => {
-      level = loudness(piece)
-      if (line.readyState === WebSocket.OPEN) line.send(piece)
-      else if (line.readyState === WebSocket.CONNECTING) early.push(piece)
+    const opening = openMicrophone((piece) => {
+      level = loudness(piece, close)
+      if (line?.readyState === WebSocket.OPEN) line.send(piece)
+      else if (!line || line.readyState === WebSocket.CONNECTING) early.push(piece)
     }, () => fail(new Error('The microphone went away')))
-    closing.catch(fail)
+    opening.then(({ name }) => {
+      if (over) return
+      close = closeTo()[name]
+      if (close === undefined) heard.push({ text: '', final: false, voice: 'unknown' })
+      const url = new URL('/api/voice/listen', location.href)
+      url.protocol = url.protocol.replace('http', 'ws')
+      if (close !== undefined) url.searchParams.set('close', String(close))
+      line = socket = new WebSocket(url)
+      line.binaryType = 'arraybuffer'
+      line.onopen = () => early.splice(0).forEach(piece => line!.send(piece))
+      line.onmessage = ({ data }) => {
+        const news: Heard = JSON.parse(data)
+        if (news.close !== undefined) {
+          close = news.close
+          localStorage.setItem(CLOSE, JSON.stringify({ ...closeTo(), [name]: close }))
+        }
+        heard.push(news)
+        tell()
+      }
+      line.onclose = () => fail(new Error('The recognizer hung up'))
+      tell()
+    }).catch(fail)
     levels.heard = () => level
     signal.addEventListener('abort', tell)
 
@@ -94,9 +117,10 @@ export function createEars(): Ears {
     } finally {
       signal.removeEventListener('abort', tell)
       mute('heard')
-      line.onclose = null
-      line.close()
-      closing.then(close => close(), () => {})
+      over = true
+      if (line) line.onclose = null
+      line?.close()
+      opening.then(microphone => microphone.close(), () => {})
     }
   }
 
@@ -120,5 +144,6 @@ export function createEars(): Ears {
     finish: () => {
       if (socket?.readyState === WebSocket.OPEN) socket.send(new Uint8Array())
     },
+    forget: () => localStorage.removeItem(CLOSE),
   }
 }

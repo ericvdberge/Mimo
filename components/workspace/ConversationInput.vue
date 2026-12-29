@@ -12,7 +12,7 @@ const picker = useTemplateRef<HTMLInputElement>('picker')
 
 const canSend = computed(() => workspace.draft.trim().length > 0 || workspace.attachments.length > 0)
 const canStop = computed(() => (workspace.busy || workspace.speaking) && !canSend.value)
-const placeholder = computed(() => (workspace.listening ? phrases.value.listening : phrases.value.placeholder))
+const placeholder = computed(() => (workspace.strange ? phrases.value.ui.sayHi : workspace.listening ? phrases.value.listening : phrases.value.placeholder))
 const micLabel = computed(() => (workspace.listening ? phrases.value.ui.stopListening : workspace.voice ? phrases.value.ui.talk : phrases.value.ui.talkSimulated))
 
 /** The bars follow your voice. Written straight to the element, once per frame. */

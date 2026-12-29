@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import sherpa from 'sherpa-onnx-node'
+import type { Heard } from '#shared/companion'
 import { VOICE } from '#shared/voice'
+import { Nearby, WINDOW } from './nearby.ts'
 
 /** Speech runs on this machine. No audio leaves it. `npm run setup` downloads the models. */
 const dir = resolve('.voice')
@@ -94,18 +96,22 @@ function toWav(samples: Float32Array, sampleRate: number) {
   return wav
 }
 
-/** The voice detector looks at this many samples at a time. */
-const WINDOW = 512
 const seconds = (s: number) => Math.round(s * VOICE.sampleRate)
-const LEAD = seconds(1.5)
+/** Whole windows, so what is kept lines up with what `Nearby` knows about it. */
+const LEAD = Math.ceil(seconds(1.5) / WINDOW) * WINDOW
 
-type OnText = (text: string, final: boolean) => void
+type OnHeard = (heard: Heard) => void
+
+/** “Mimo”, and what the recognizer sometimes makes of it. */
+const NAME = /\b[mn](?:i|ie|e|y)s?m+o\b/i
 
 /**
  * Listens for as long as the microphone is open. Feed it audio as it arrives. For
  * every message it reports an empty text the moment someone starts to talk, then
  * the text so far, and the final text once they have been quiet for a moment.
- * A final text can be empty too: then it was only a noise.
+ * A final text can be empty too: then it was only a noise. Voices further away than
+ * yours do not start a message, do not keep one going, and are left out of it. As long
+ * as it does not know how loud you are, it only waits for someone who says “Mimo”.
  */
 export class Listener {
   private readonly audio = new Float32Array(VOICE.longest * VOICE.sampleRate)
@@ -124,10 +130,12 @@ export class Listener {
   private constructor(
     private readonly recognizer: Awaited<ReturnType<typeof ears>>,
     private readonly vad: InstanceType<typeof sherpa.Vad>,
-    private readonly onText: OnText,
+    private readonly onHeard: OnHeard,
+    private readonly nearby: Nearby,
   ) {}
 
-  static async create(onText: OnText) {
+  /** `close` is how loud you are close to the microphone, if that is known. */
+  static async create(onHeard: OnHeard, close: number | null) {
     const vad = new sherpa.Vad({
       sileroVad: { model: at('vad.onnx'), threshold: 0.5, minSilenceDuration: 0.25, minSpeechDuration: 0.15, windowSize: WINDOW, maxSpeechDuration: VOICE.longest },
       sampleRate: VOICE.sampleRate,
@@ -135,7 +143,7 @@ export class Listener {
       provider: 'cpu',
       debug: 0,
     }, VOICE.longest)
-    return new Listener(await ears(), vad, onText)
+    return new Listener(await ears(), vad, onHeard, new Nearby(close))
   }
 
   feed(chunk: Int16Array) {
@@ -145,15 +153,16 @@ export class Listener {
     this.length += chunk.length
 
     while (this.length - this.checked >= WINDOW) {
-      this.vad.acceptWaveform(this.audio.slice(this.checked, this.checked + WINDOW))
+      const window = this.audio.slice(this.checked, this.checked + WINDOW)
+      this.vad.acceptWaveform(window)
       this.checked += WINDOW
       while (!this.vad.isEmpty()) this.vad.pop()
-      if (!this.vad.isDetected()) continue
+      if (!this.nearby.hear(window, this.vad.isDetected())) continue
       if (this.start < 0) {
         // It can miss a soft or short first word, so keep a good bit of what came before.
         this.start = Math.max(0, this.checked - LEAD)
         this.noticed = this.lastDecode = this.checked
-        this.work = this.work.then(() => this.tell('', false))
+        this.work = this.work.then(() => { if (!this.learning) this.tell({ text: '', final: false }) })
       }
       this.lastVoice = this.checked
     }
@@ -161,12 +170,13 @@ export class Listener {
     if (this.start < 0) this.forget()
     else if (this.checked - this.lastVoice > seconds(VOICE.pause)) this.finish()
     // Half a word is often taken for another language, so the first guess waits for a little more.
-    else if (!this.guessing && this.length - this.noticed > seconds(0.9) && this.length - this.lastDecode > seconds(0.4)) this.guess()
+    else if (!this.guessing && !this.learning && this.length - this.noticed > seconds(0.9) && this.length - this.lastDecode > seconds(0.4)) this.guess()
   }
 
   /** Ends the current message now, with whatever has been said. What comes after it is a new one. */
   finish() {
     if (this.start >= 0) void this.decode(true)
+    else this.nearby.finish()
     this.start = -1
     this.length = this.checked = 0
     this.vad.reset()
@@ -183,6 +193,7 @@ export class Listener {
     this.audio.copyWithin(0, old, this.length)
     this.length -= old
     this.checked -= old
+    this.nearby.forget(old / WINDOW)
   }
 
   private guess() {
@@ -192,7 +203,8 @@ export class Listener {
   }
 
   private decode(final: boolean) {
-    const samples = this.audio.slice(this.start, this.length)
+    const samples = this.nearby.only(this.audio.slice(this.start, this.length), this.start / WINDOW)
+    const loudest = final ? this.nearby.finish() : null
     return (this.work = this.work.then(async () => {
       if (this.closed) return
       const stream = this.recognizer.createStream()
@@ -201,11 +213,22 @@ export class Listener {
         console.error(error)
         return ''
       })
-      if (text || final) this.tell(text, final)
+      if (loudest === null) {
+        if (text) this.tell({ text, final })
+        return
+      }
+      const { learning } = this
+      if (learning && !NAME.test(text)) return
+      if (text) this.nearby.learn(loudest)
+      this.tell(learning ? { text: '', final, voice: 'learnt', close: this.nearby.close! } : { text, final, close: this.nearby.close! })
     }))
   }
 
-  private tell(text: string, final: boolean) {
-    if (!this.closed) this.onText(text, final)
+  private get learning() {
+    return this.nearby.close === null
+  }
+
+  private tell(heard: Heard) {
+    if (!this.closed) this.onHeard(heard)
   }
 }

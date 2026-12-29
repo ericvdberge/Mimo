@@ -312,6 +312,10 @@ export function useCompanion() {
     try {
       for await (const heard of ears.hear(signal)) {
         if (signal.aborted) return
+        if (heard.voice) {
+          getToKnow(heard.voice)
+          continue
+        }
         if (!follow(heard)) continue
         // A beat, so you can see what was understood.
         await new Promise(resolve => setTimeout(resolve, 350))
@@ -324,6 +328,19 @@ export function useCompanion() {
       console.error(error)
       stopListening(error instanceof MicrophoneError ? phrases.value.noMicrophone : phrases.value.failed)
     }
+  }
+
+  /** Mimo has to know how you sound up close, or the television could give it work to do. */
+  function getToKnow(voice: NonNullable<Heard['voice']>) {
+    workspace.strange = voice === 'unknown'
+    if (!workspace.busy && !workspace.speaking) workspace.say(workspace.strange ? phrases.value.whoAreYou : phrases.value.knowsYou)
+  }
+
+  /** Learns how you sound all over again, such as when you have moved to another spot. */
+  function learnVoice() {
+    ears.forget()
+    if (workspace.listening) stopListening()
+    toggleListening()
   }
 
   /** Takes in what was heard so far. Returns true once there is a message to send. */
@@ -376,7 +393,7 @@ export function useCompanion() {
     ear?.abort(new DOMException('Stopped', 'AbortError'))
     ear = null
     overlap = dictating = false
-    workspace.listening = false
+    workspace.listening = workspace.strange = false
     localStorage.removeItem(MICROPHONE)
     stopHearing()
     if (reason) workspace.say(reason)
@@ -400,5 +417,6 @@ export function useCompanion() {
     stop,
     goOn,
     toggleListening,
+    learnVoice,
   }
 }

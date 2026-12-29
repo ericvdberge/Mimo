@@ -94,6 +94,10 @@ export interface Heard {
   text: string
   /** They stopped talking, so this is the whole message. */
   final: boolean
+  /** How loud you are close to the microphone, in decibels. Whatever is a good deal softer is not you. */
+  close?: number
+  /** `unknown` while Mimo cannot tell your voice from others yet and waits for its name, `learnt` once it can. */
+  voice?: 'unknown' | 'learnt'
 }
 
 /** Something that can listen. The sample one lives in `mock.ts`, the real one in `listen.ts`. */
@@ -102,4 +106,6 @@ export interface Ears {
   hear: (signal: AbortSignal) => AsyncIterable<Heard>
   /** Ends the current message now, without waiting for a pause. */
   finish: () => void
+  /** Forgets how loud you are. The next time it listens, it learns that again. */
+  forget: () => void
 }

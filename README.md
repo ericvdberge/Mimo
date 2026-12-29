@@ -86,7 +86,7 @@ shared/                     what page and server both use: types, phrases, diffs
 server/
   api/                      status, conversation, projects, reviews to GitHub, speech and media
   utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser, the voice models
-tests/                      the diffs, dividing them into parts, and gestures
+tests/                      the diffs, dividing them into parts, gestures, and whose voice it is
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
@@ -157,17 +157,19 @@ If the app is already running and the tool refuses to start it twice, Mimo uses 
 
 ## The voice
 
-Your voice never leaves your machine; only the text goes to Claude. While the microphone is on, that means everything it understands, also when you were talking to someone else, and every message is a request that is billed. Press the microphone again to switch it off. The models run inside the server, through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx):
+Your voice never leaves your machine; only the text goes to Claude. While the microphone is on, that means everything you say close to it, also when you were talking to someone else, and every message is a request that is billed. Press the microphone again to switch it off. The models run inside the server, through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx):
 
 - **Listening:** NVIDIA Parakeet TDT 0.6b v3, 25 European languages (CC-BY-4.0)
 - **Talking:** Supertonic 3, 31 languages (MIT)
 - **Noticing that you speak:** Silero VAD
 
+**Only you, up close.** The first time you use a microphone, Mimo asks you to say “Hi Mimo, can you hear me?”. Until you do, it leaves everything it hears alone. From then on it knows how loud you are close to that microphone, and ignores voices that are a good deal softer: a television, or a colleague further away. They do not start a message, do not keep yours going, and are left out of what goes to Claude. The bars next to the microphone only move for you. Mimo remembers this in your browser and keeps adjusting to you. If it misses you or hears others, such as after you moved to another spot, choose **Settings** and then **Learn my voice again**. It goes by loudness, not by whose voice it is, so someone right beside you is heard as well.
+
 Between messages only the last few seconds of sound are kept, in memory. Coughs, keys and a bare "hm" are ignored, and so is Mimo's own voice coming back through the speakers. If you pause to think and go on before Mimo has started, both halves count as one request. While there is something you typed in the input, speech is ignored. While you are writing a comment, what you say goes into that comment, and is not sent until you place it.
 
 The microphone is still on the next time you open the page. Some browsers want one click first; Mimo asks for it.
 
-Mimo's voice and pace, and how long a pause ends your message, are in `shared/voice.ts`. The interface is in Dutch or English, after your browser. Mimo answers in the language you speak.
+Mimo's voice and pace, and how long a pause ends your message, are in `shared/voice.ts`. How much softer someone has to be is at the top of `server/utils/nearby.ts`. The interface is in Dutch or English, after your browser. Mimo answers in the language you speak.
 
 ## With your hands
 
@@ -184,7 +186,8 @@ Press the hand next to the microphone, allow the camera, and put up a finger. A 
 
 With the microphone on as well, you can go through a review without touching anything: point at a line, pinch, say what should be different, hold up a thumb.
 
-- A hand does nothing until it has pointed, so you can move freely while you talk. A thumb and an open hand only count when you hold them up for a second, and a ring shows how far you are.
+- What you pointed at stays put while your fingers close, and a button forgives a hand that drifts. Small buttons are larger while the camera is on.
+- A hand does nothing until it has pointed, so you can move freely while you talk, and your other hand can rest in view. A thumb and an open hand only count when you hold them up for a second, and a ring shows how far you are.
 - The camera is off until you press the button, also when it was on last time.
 - The pictures go to a worker in your browser and nowhere else, and nothing is recorded. Hands are recognized with [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) (Apache-2.0). Its version is fixed on purpose: from some later version on, the package sends usage statistics to Google.
 - The running app in a live preview is a page of its own, so hands cannot reach into it.

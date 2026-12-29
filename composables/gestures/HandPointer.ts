@@ -8,6 +8,12 @@ const WRITABLE = 'input, textarea, select'
 /** A hand is less exact than a mouse, so just beside a button counts too. In CSS pixels. */
 const NEAR = 15
 const AROUND = [[0, -1], [1, 0], [0, 1], [-1, 0], [0.7, -0.7], [0.7, 0.7], [-0.7, 0.7], [-0.7, -0.7]].map(([x, y]) => [x! * NEAR, y! * NEAR] as const)
+/**
+ * How far a pinching hand can move and still mean a click, as a share of the screen. Hands are
+ * never still, and one centimetre is already about 0.02. A button that stands still has nothing
+ * else to do with a movement. In what scrolls it is a trade, and a title should follow at once.
+ */
+const SLACK = { button: 0.08, scrolls: 0.025, grab: 0.0125 }
 /** Scrolling goes further than the hand does, or a long file takes forever. */
 const SCROLL = 1.8
 
@@ -44,7 +50,11 @@ export class HandPointer implements Omit<Acts, 'means' | 'sign'> {
     const on = this.over[0] ?? null
     this.down = { at, last: null, on, target: this.target, grab: this.target ? null : on?.closest('[data-grab]') ?? null }
     if (this.down.grab) this.fire(this.down.grab, 'pointerdown')
-    if (isSlider(this.target)) slide(this.target, at.x)
+    if (isSlider(this.target)) {
+      slide(this.target, at.x)
+      return 0
+    }
+    return this.down.grab ? SLACK.grab : this.target && !scrollable(on) ? SLACK.button : SLACK.scrolls
   }
 
   drag(at: Place) {
