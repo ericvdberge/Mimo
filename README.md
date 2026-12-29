@@ -88,7 +88,7 @@ shared/                     what page and server both use: types, phrases, diffs
 server/
   api/                      status, conversation, questions, projects, reviews to GitHub, speech and media
   utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
-tests/                      the diffs, dividing them into parts, gestures, and whose voice it is
+tests/                      the diffs, dividing them into parts, gestures, commands that never end, and whose voice it is
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
@@ -124,6 +124,7 @@ Mimo can run commands in the project folder, on your machine and with your login
 
 - Commands that only look around in the project, such as `git log`, just run. So do creating, copying and changing files inside it, which it could do without a terminal as well.
 - Before anything else, including moving or removing files, Mimo shows you the command and what it is for. Press **Go ahead** or **No**, or say or type a plain yes or no. Any other message stops what it was doing.
+- A command gets two minutes, or up to five if Mimo asks for them. Then it is stopped, and nothing goes on in the background.
 - **Don’t ask again** covers what the button says, for the rest of the conversation. That can be more than this one command: `gh pr` is about looking at a pull request, but also about merging one.
 - What a skill lists under `allowed-tools` runs without asking while Mimo uses that skill. Permissions in the project’s `.claude/settings.json` do not count here.
 - Skills in your home folder are not used, only those of the project.
