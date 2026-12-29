@@ -1,6 +1,6 @@
 const listeners = new Map<string, Promise<Listener>>()
 
-/** Takes 16 kHz PCM for as long as the microphone is open and answers with `{ text, final }`. See `Listener`. */
+/** Takes 16 kHz PCM for as long as the microphone is open and answers with what was `Heard`. See `Listener`. */
 export default defineWebSocketHandler({
   upgrade(request) {
     if (!isLocal(request.headers.get('host'), request.headers.get('origin')) || !voiceInstalled()) {
@@ -8,7 +8,8 @@ export default defineWebSocketHandler({
     }
   },
   open(peer) {
-    const listener = Listener.create((text, final) => peer.send(JSON.stringify({ text, final })))
+    const close = Number(new URL(peer.request.url, 'http://localhost').searchParams.get('close') ?? NaN)
+    const listener = Listener.create(heard => peer.send(JSON.stringify(heard)), Number.isFinite(close) ? close : null)
     listener.catch((error) => {
       console.error(error)
       peer.close(1011, 'Speech recognition failed to start')

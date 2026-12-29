@@ -29,6 +29,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const attachments = ref<Attachment[]>([])
   /** True while the microphone is open. */
   const listening = ref(false)
+  /** True while Mimo does not know your voice yet, and waits for its name. */
+  const strange = ref(false)
   /** True while the draft is filling up with what you are saying. */
   const hearing = ref(false)
   /** True when this machine can recognize hands. */
@@ -59,6 +61,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   return {
-    connection, projects, project, voice, speech, speaking, messages, draft, attachments, listening, hearing, gestures, watching, doing, busy, caption, popover, lastRequest, say, log, togglePopover,
+    connection, projects, project, voice, speech, speaking, messages, draft, attachments, listening, strange, hearing, gestures, watching, doing, busy, caption, popover, lastRequest, say, log, togglePopover,
   }
 })
