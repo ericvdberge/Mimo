@@ -8,7 +8,7 @@ import { SCENE_ICONS } from '#shared/review'
 import { recordVideo, Step, takeScreenshot } from './browser'
 import { shareBytes } from './media'
 import type { Project } from './project'
-import { ask } from './questions'
+import { allowsEverything, ask } from './questions'
 import { isWindowOpen, useWindow } from './window'
 import { type OpenWalk, openChanges, overviewOf, readFileIn, readingIn, readOn, refresh, startWalk } from './walks'
 
@@ -178,7 +178,7 @@ export function createStageTools({ project, projectId, language, journal, sites,
           sites.add(goal.host)
           project.host = goal.host
         }
-        const may = (host: string) => sites.has(host) || forNow.has(host)
+        const may = (host: string) => sites.has(host) || forNow.has(host) || (!!host && allowsEverything())
         if (goal && !may(goal.host)) {
           const answer = await ask({ kind: 'site', what: goal.href, why: mayBrowse, always: goal.host }, emit, signal)
           if (answer === 'no') throw new Error('They would rather not have you work there. Do not try it another way.')

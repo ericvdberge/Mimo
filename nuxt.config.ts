@@ -18,6 +18,7 @@ export default defineNuxtConfig({
     companionProject: '',
     companionModel: '',
     companionBrowser: '',
+    companionAllow: '',
   },
   nitro: {
     experimental: {

@@ -88,7 +88,7 @@ shared/                     what page and server both use: types, phrases, diffs
 server/
   api/                      status, conversation, questions, projects, reviews to GitHub, speech and media
   utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
-tests/                      the diffs, dividing them into parts, gestures, commands that never end, and whose voice it is
+tests/                      the diffs, dividing them into parts, gestures, commands that never end, letting Mimo do everything, and whose voice it is
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
@@ -126,8 +126,23 @@ Mimo can run commands in the project folder, on your machine and with your login
 - Before anything else, including moving or removing files, Mimo shows you the command and what it is for. Press **Go ahead** or **No**, or say or type a plain yes or no. Any other message stops what it was doing.
 - A command gets two minutes, or up to five if Mimo asks for them. Then it is stopped, and nothing goes on in the background.
 - **Don’t ask again** covers what the button says, for the rest of the conversation. That can be more than this one command: `gh pr` is about looking at a pull request, but also about merging one.
+- To not be asked at all, [let it do everything](#without-being-asked).
 - What a skill lists under `allowed-tools` runs without asking while Mimo uses that skill. Permissions in the project’s `.claude/settings.json` do not count here.
 - Skills in your home folder are not used, only those of the project.
+
+### Without being asked
+
+Tired of pressing **Go ahead**? Run this once, in the folder of Mimo, and start Mimo again:
+
+```bash
+npm run allow-all        # npm run allow-all off has it ask again
+```
+
+From then on Mimo runs every command, works on every site and reaches files outside the project without asking. It holds for every project and every conversation, also after a restart. It is the line `NUXT_COMPANION_ALLOW=everything` in `.env`.
+
+- Commands have the rights of the terminal you started Mimo in. If they need administrator rights, on Windows for instance, open that terminal as administrator and run `npm run dev` there. That goes for every time you start Mimo, and only then: `allow-all` does not raise any rights by itself.
+- Nobody reads a command before it runs any more. That includes one that a pull request, a web page or a file in the project talked Mimo into, and it runs with your logins. So use this only with projects and pull requests you trust, and preferably not as administrator.
+- Some things stay as they are: a command still stops after five minutes, Mimo does not see a page where a password is filled in, a review only goes to GitHub when you press the button, and changes that are not in your folder can only be talked about.
 
 ### Your test environment, with your login
 
@@ -183,7 +198,7 @@ It expects a project that uses Git, Vite and Vitest. For other tools, add an `at
 
 If the app is already running and the tool refuses to start it twice, Mimo uses the one that runs.
 
-**Safety.** Commands that do more than look only run after your yes, unless a skill of the project allows them. An approved command can do whatever you can do on this machine, also outside the project and on the web, so read it first. In the browser it only works on sites you agreed to. Claude’s other tools stay inside the project. For a review, the app itself runs git and the GitHub CLI: it reads the pull request, and only sends something when you press the button. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
+**Safety.** Commands that do more than look only run after your yes, unless a skill of the project allows them or you [let Mimo do everything](#without-being-asked). An approved command can do whatever you can do on this machine, also outside the project and on the web, so read it first. Without that setting, it only works on sites you agreed to in the browser, and Claude’s other tools stay inside the project. For a review, the app itself runs git and the GitHub CLI: it reads the pull request, and only sends something when you press the button. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
 
 ## The voice
 
