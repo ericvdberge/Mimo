@@ -27,6 +27,22 @@ export interface CompanionRequest {
   comment?: ReviewComment & { files: string[] }
 }
 
+/** `always` also covers what is like it, for the rest of the conversation. */
+export const ANSWERS = ['yes', 'always', 'no'] as const
+export type Answer = typeof ANSWERS[number]
+
+/** Something that only happens if you say so: running a command, or working on a site where you may be logged in. */
+export interface Question {
+  id: string
+  kind: 'command' | 'site'
+  /** The command, or the address. */
+  what: string
+  /** What it is for, in a few words. */
+  why?: string
+  /** What `always` would cover, such as `gh pr` or `test.example.com`. Without it, that is not on offer. */
+  always?: string
+}
+
 /** A folder on this machine that Mimo works in. */
 export interface ProjectInfo {
   id: string
@@ -76,6 +92,8 @@ export type CompanionEvent =
   | { type: 'comment'; id: string; text: string; fixed: boolean; changes?: { branch: string; patch: string }; parts?: PartUpdate[] }
   /** Changes to go through together. Resolves once the mascot has handed over the first of it, the story. */
   | { type: 'walk'; walk: Walk }
+  /** Asks you something. The backend waits for `answer` before it goes on. */
+  | { type: 'ask'; question: Question }
   /** Names the conversation, so the next request can continue it. */
   | { type: 'session'; id: string }
   /** The turn could not be finished. */
@@ -87,6 +105,8 @@ export type PartUpdate = Pick<WalkPart, 'id' | 'files' | 'patch' | 'unread'>
 /** Something that can answer. The sample one lives in `composables/companion/mock.ts`, the real one in `claude.ts`. */
 export interface CompanionBackend {
   respond: (request: CompanionRequest, signal: AbortSignal) => AsyncIterable<CompanionEvent>
+  /** Answers an `ask`. Only needed by a backend that asks. */
+  answer?: (question: string, answer: Answer) => Promise<void>
 }
 
 /** What was heard. An empty text means someone started to talk or, when final, that it was only a noise. */

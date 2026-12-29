@@ -2,6 +2,7 @@
 export default defineNitroPlugin((nitro) => {
   nitro.hooks.hook('close', async () => {
     stopProjects()
+    await closeWindows()
     await clearMedia()
   })
   process.once('exit', stopProjects)

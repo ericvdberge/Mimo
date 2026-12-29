@@ -15,6 +15,8 @@ const Settings = z.object({
   dev: z.string().default('npx vite --host 127.0.0.1 --port {port} --strictPort'),
   /** Writes a Vitest or Jest JSON report to {report}. */
   test: z.string().default('npx vitest run --reporter=json --outputFile={report}'),
+  /** A test environment, or another address where the app can be used. */
+  site: z.url({ protocol: /^https?$/ }).optional(),
 })
 
 const Report = z.object({
@@ -41,6 +43,8 @@ export class Project {
   readonly root: string
   readonly name: string
   private readonly settings: z.infer<typeof Settings>
+  /** Where its app runs, once Mimo has used it in the browser. */
+  host?: string
   private app: { process: ChildProcess; url: string } | null = null
   private starting: Promise<string> | null = null
 
@@ -49,6 +53,11 @@ export class Project {
     const file = join(this.root, 'atelier.json')
     this.settings = Settings.parse(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {})
     this.name = this.settings.name ?? basename(this.root)
+  }
+
+  /** Where its test environment is, if it has one. */
+  get site() {
+    return this.settings.site
   }
 
   /** A short path for showing, or null when it lies outside the project. */

@@ -35,7 +35,9 @@ cp .env.example .env
 npm run dev
 ```
 
-Put an API key from [platform.claude.com](https://platform.claude.com) in `.env`. Usage is billed to that account. Then switch on the microphone and say what you need. Mimo starts on `.playground`, a tea timer with a bug in it.
+Mimo runs on Claude Code, which comes along with `npm install`. Are you logged in to Claude Code on this machine? Then you are done: Mimo uses that login, and what it does counts towards that account. Otherwise put an API key from [platform.claude.com](https://platform.claude.com) in `.env`. A key goes before a login, and its usage is billed to the account it belongs to. `claude auth status` shows which login there is.
+
+Then switch on the microphone and say what you need. Mimo starts on `.playground`, a tea timer with a bug in it.
 
 ### Your own projects
 
@@ -84,8 +86,8 @@ composables/                the language and workspace store, and per part its u
   companion/                the conversation, with Claude and the sample data behind it, projects, microphone and speaker
 shared/                     what page and server both use: types, phrases, diffs, voice settings
 server/
-  api/                      status, conversation, projects, reviews to GitHub, speech and media
-  utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser, the voice models
+  api/                      status, conversation, questions, projects, reviews to GitHub, speech and media
+  utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
 tests/                      the diffs, dividing them into parts, gestures, and whose voice it is
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
@@ -101,7 +103,7 @@ Three rules hold it together:
 
 ## What Claude can do here
 
-`server/utils/agent.ts` runs Claude through the [Agent SDK](https://code.claude.com/docs/en/agent-sdk). It can read and change files inside the project, and it has tools that put things on stage:
+`server/utils/agent.ts` runs Claude through the [Agent SDK](https://code.claude.com/docs/en/agent-sdk). It can read and change files inside the project, use the [terminal and the project’s own skills](#the-terminal-and-your-skills), and it has tools that put things on stage:
 
 | Ask for | Mimo hands you |
 | --- | --- |
@@ -110,10 +112,35 @@ Three rules hold it together:
 | what changed | the git diff |
 | a film | a recording of the app being used, with chapters |
 | to try it yourself | the running app |
+| to test something on your test environment | what it found there, and a picture |
 | a review of a pull request or a branch | the changes, divided into parts to go through together |
 | what it did | the steps so far |
 
 You can attach pictures, PDFs and text files.
+
+### The terminal and your skills
+
+Mimo can run commands in the project folder, on your machine and with your logins. It knows the skills in `.claude/skills` of the project too, so you can say *use our skill to get PR 12*.
+
+- Commands that only look around in the project, such as `git log`, just run. So do creating, copying and changing files inside it, which it could do without a terminal as well.
+- Before anything else, including moving or removing files, Mimo shows you the command and what it is for. Press **Go ahead** or **No**, or say or type a plain yes or no. Any other message stops what it was doing.
+- **Don’t ask again** covers what the button says, for the rest of the conversation. That can be more than this one command: `gh pr` is about looking at a pull request, but also about merging one.
+- What a skill lists under `allowed-tools` runs without asking while Mimo uses that skill. Permissions in the project’s `.claude/settings.json` do not count here.
+- Skills in your home folder are not used, only those of the project.
+
+### Your test environment, with your login
+
+Mimo has a browser window that you share. It opens on your screen, you log in there yourself, and Mimo goes on from there.
+
+1. Put the address in an `atelier.json` in the project: `{ "site": "https://test.example.com" }`. Or just name it when you ask.
+2. Say *test on the test environment whether I can place an order*. Mimo asks whether it may work on that site, and the window opens.
+3. If you have to log in, Mimo waits. Log in in the window, with whatever your company asks for, and say you are done.
+
+- The login stays, also after you close the window or restart Mimo, until the site itself ends it. Every project has its own.
+- It is not the browser you use every day. Mimo cannot reach what you are logged in to there.
+- Mimo asks per site. **Go ahead** counts for this one request, **Don’t ask again** for the rest of the conversation. It does not see pages of other sites, such as the login page of your company, nor a page where a password is filled in. It only fills in passwords in the app of the project itself.
+- What it does see goes to Claude: what is on the page, and a picture of it. So use an environment with test data. What Mimo does there, it does in your name.
+- The logins are in `.data/browser`. Remove that folder to log out everywhere.
 
 ### Comments on the changes
 
@@ -145,7 +172,7 @@ Mimo divides by line, not by file: a file that serves three purposes shows up in
 - Fixes stay uncommitted, like everything else Mimo does.
 - A large pull request takes a lot of reading, and that is billed like any other request.
 
-It expects a project that uses Git, Vite and Vitest. For other tools, add an `atelier.json` to the project that says how to start the app and how to get a Vitest or Jest report:
+It expects a project that uses Git, Vite and Vitest. For other tools, add an `atelier.json` to the project that says how to start the app and how to get a Vitest or Jest report. The address of a test environment goes there too, as `site`:
 
 ```json
 { "name": "My app", "dev": "npx next dev -p {port}", "test": "npx jest --json --outputFile={report}" }
@@ -153,7 +180,7 @@ It expects a project that uses Git, Vite and Vitest. For other tools, add an `at
 
 If the app is already running and the tool refuses to start it twice, Mimo uses the one that runs.
 
-**Safety.** Claude has no terminal and no web access here, and files outside the project are refused. For a review, the app itself runs git and the GitHub CLI: it reads the pull request, and only sends something when you press the button. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
+**Safety.** Commands that do more than look only run after your yes, unless a skill of the project allows them. An approved command can do whatever you can do on this machine, also outside the project and on the web, so read it first. In the browser it only works on sites you agreed to. Claude’s other tools stay inside the project. For a review, the app itself runs git and the GitHub CLI: it reads the pull request, and only sends something when you press the button. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
 
 ## The voice
 
