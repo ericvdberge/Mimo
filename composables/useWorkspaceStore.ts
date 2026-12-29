@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { Attachment, ChatMessage, ProjectInfo } from '#shared/companion'
+import type { Attachment, ChatMessage, ProjectInfo, Question } from '#shared/companion'
 import type { Doing } from './gestures/HandControl'
 
 export type ConnectionState = 'demo' | 'connecting' | 'connected' | 'offline'
@@ -41,6 +41,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const doing = ref<Doing>(null)
   /** True while the companion is working through a request. */
   const busy = ref(false)
+  /** Commands Mimo wants to run, waiting for your yes or no. */
+  const questions = ref<Question[]>([])
   const caption = ref<Caption>({ id: 0, text: usePhrases().value.greeting, tone: 'greeting' })
   /** Only one popover is open at a time. */
   const popover = ref<'settings' | 'projects' | 'demo' | 'drawers' | 'gestures' | null>(null)
@@ -61,6 +63,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   return {
-    connection, projects, project, voice, speech, speaking, messages, draft, attachments, listening, strange, hearing, gestures, watching, doing, busy, caption, popover, lastRequest, say, log, togglePopover,
+    connection, projects, project, voice, speech, speaking, messages, draft, attachments, listening, strange, hearing, gestures, watching, doing, busy, questions, caption, popover, lastRequest, say, log, togglePopover,
   }
 })

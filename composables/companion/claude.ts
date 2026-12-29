@@ -28,6 +28,7 @@ export function createClaudeCompanion(project: string): CompanionBackend {
         else yield event
       }
     },
+    answer: (question, answer) => $fetch(`/api/companion/questions/${question}`, { method: 'POST', body: { answer } }),
   }
 }
 

@@ -1,8 +1,8 @@
-import type { CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard, ProjectInfo } from '#shared/companion'
+import type { Answer, CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard, ProjectInfo, Question } from '#shared/companion'
 import { parseUnifiedDiff } from '#shared/diff'
 import { guessLanguage } from '#shared/phrases'
 import { createClaudeCompanion } from './claude'
-import { isEcho, isHum } from './hearing'
+import { isEcho, isHum, yesOrNo } from './hearing'
 import { createEars, MicrophoneError } from './listen'
 import { createMockCompanion, createSampleEars } from './mock'
 import { Speaker } from './speaker'
@@ -141,6 +141,11 @@ export function useCompanion() {
         if (workspace.caption.tone === 'activity') workspace.say('')
         review.answer(event)
         break
+      case 'ask':
+        aside = null
+        workspace.questions.push(event.question)
+        await say(phrases.value.mayI)
+        break
       case 'failed':
         workspace.say(phrases.value.failed)
         setState('ERROR')
@@ -191,14 +196,30 @@ export function useCompanion() {
     turn = null
     unanswered = null
     workspace.busy = false
+    workspace.questions = []
     review.letGo()
     hush()
+  }
+
+  /** Says whether a command may run. */
+  async function answer(question: Question, reply: Answer) {
+    if (workspace.speaking) hush()
+    await backend.answer?.(question.id, reply)
+    workspace.questions = workspace.questions.filter(({ id }) => id !== question.id)
   }
 
   async function send(spoken = false) {
     let text = workspace.draft.trim()
     let { attachments } = workspace
     if (!text && !attachments.length) return
+    // Mimo asked something, and this is the answer. Anything else is a new message, which stops what it was doing.
+    const [question] = workspace.questions
+    const reply = question && !attachments.length && yesOrNo(text)
+    if (reply) {
+      workspace.hearing = false
+      workspace.draft = ''
+      return answer(question, reply)
+    }
     if (workspace.connection === 'connected' && !workspace.project) {
       workspace.popover = 'projects'
       workspace.say(phrases.value.noProject)
@@ -268,7 +289,7 @@ export function useCompanion() {
         if (event.type === 'say') said = event.text
         if (event.type === 'failed') failed = true
         const handsOver = event.type === 'present' || event.type === 'walk'
-        if (event.type === 'say' || handsOver || (event.type === 'state' && event.state === 'WORKING')) unanswered = null
+        if (event.type === 'say' || event.type === 'ask' || handsOver || (event.type === 'state' && event.state === 'WORKING')) unanswered = null
         if (handsOver) {
           await hands
           if (controller.signal.aborted) return { outcome: 'stopped', said }
@@ -292,6 +313,7 @@ export function useCompanion() {
         turn = null
         unanswered = null
         workspace.busy = false
+        workspace.questions = []
       }
     }
   }
@@ -414,6 +436,7 @@ export function useCompanion() {
     switchProject,
     /** Sends what is in the input. While you are still talking it takes that as the end of your message. */
     send: () => (workspace.hearing ? ears.finish() : send()),
+    answer,
     stop,
     goOn,
     toggleListening,

@@ -60,8 +60,9 @@ function removeAttachment(id: string) {
 
 <template>
   <form class="flex w-[min(620px,calc(100vw-32px))] flex-col items-center gap-3" @submit.prevent="submit">
-    <Transition name="pop">
-      <p v-if="workspace.busy && workspace.lastRequest" class="max-w-full truncate px-4 text-[13px] text-soft">
+    <Transition name="pop" mode="out-in">
+      <CommandQuestion v-if="workspace.questions[0]" :key="workspace.questions[0].id" :question="workspace.questions[0]" />
+      <p v-else-if="workspace.busy && workspace.lastRequest" class="max-w-full truncate px-4 text-[13px] text-soft">
         {{ phrases.asked }} {{ workspace.lastRequest.text }}
       </p>
     </Transition>

@@ -1,0 +1,26 @@
+<script setup lang="ts">
+import { Terminal } from '@lucide/vue'
+import type { Question } from '#shared/companion'
+
+/** A command Mimo wants to run. It waits until you say whether it may. */
+defineProps<{ question: Question }>()
+
+const phrases = usePhrases()
+const { answer } = useCompanion()
+</script>
+
+<template>
+  <!-- Less see-through than other glass: this has to be read, and Mimo stands right behind it. -->
+  <section class="glass w-full rounded-[22px] bg-paper/92 p-4" :aria-label="phrases.mayI">
+    <p class="flex items-start gap-2.5 text-[14.5px] leading-snug">
+      <Terminal :size="17" :stroke-width="1.75" class="mt-px shrink-0 text-violet" />
+      {{ question.why || phrases.mayI }}
+    </p>
+    <pre class="well scroll-quiet mt-3 max-h-[min(180px,28vh)] overflow-y-auto px-3.5 py-2.5 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap" tabindex="0">{{ question.command }}</pre>
+    <div class="mt-3 flex flex-wrap items-center justify-end gap-1.5">
+      <button v-if="question.always" type="button" class="mr-auto max-w-full truncate rounded-full px-3 py-2 text-[13px] text-violet transition-colors hover:bg-mist" :title="phrases.ui.dontAskAgain(question.always)" @click="answer(question, 'always')">{{ phrases.ui.dontAskAgain(question.always) }}</button>
+      <button type="button" class="rounded-full px-4 py-2 text-[13.5px] text-soft transition-colors hover:bg-ink/5 hover:text-ink" @click="answer(question, 'no')">{{ phrases.ui.dontRun }}</button>
+      <button type="button" class="rounded-full bg-violet px-4 py-2 text-[13.5px] text-white transition-colors hover:bg-[#604d9e]" @click="answer(question, 'yes')">{{ phrases.ui.run }}</button>
+    </div>
+  </section>
+</template>

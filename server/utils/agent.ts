@@ -1,8 +1,9 @@
-import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { type CanUseTool, type HookCallback, query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import type { CompanionEvent } from '#shared/companion'
 import { phrasesFor } from '#shared/phrases'
 import type { Project } from './project'
+import { ask } from './questions'
 import { createStageTools, type Journal, note } from './stage-tools'
 import { findWalk, isLive, type OpenWalk } from './walks'
 
@@ -45,8 +46,13 @@ Spoken messages come from speech recognition and may contain a misheard word. Go
 # How you work
 Show, rather than tell: hand over the one thing that answers the request best. Hand over a second only when they asked for it. The hand-over tools do the real thing, so never claim a result you did not get from them.
 After changing code, check it by running the tests with show set to false, unless they asked to see them.
-You have no terminal. If something needs one, say so plainly.
 Leave changes uncommitted, so they can look at them first.
+
+# The terminal
+You have one, for what your other tools cannot do. Change files with Edit and Write, though: the app keeps track of those.
+Before a command that does more than look, the app asks them whether it may run. They see the command, and the description you give it. So say there in one plain sentence what it is for, in their language, and keep every command to one thing.
+If they say no, leave it at that. Go on without it, or ask what they would rather have.
+The project can have its own skills, which say how things go here. When one fits, or when they mention one, use it, also for getting a pull request.
 
 # Reviewing changes together
 When they ask you to review a pull request or a branch, take them along instead of handing over one long diff. Open it with open_changes, read every line with read_changes, look around the project where you need to, and then call start_review.
@@ -102,6 +108,9 @@ const journals = new Map<string, Journal>()
  */
 const pending = new Map<string, { before: string; touched: Set<string> }>()
 
+/** The commands someone does not want to be asked about again, by session. */
+const granted = new Map<string, Set<string>>()
+
 /** Captions are plain text, whatever slips through. */
 const plain = (text: string) => text.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim()
 
@@ -110,6 +119,7 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
   const { companionModel } = useRuntimeConfig()
   const { doing, done } = phrasesFor(turn.language)
   const journal = (turn.session && journals.get(turn.session)) || []
+  const rules = (turn.session && granted.get(turn.session)) || new Set<string>()
   if (turn.comment && !pending.has(turn.comment.id)) {
     pending.set(turn.comment.id, { before: (await project.changes()).patch, touched: new Set() })
   }
@@ -140,22 +150,28 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
         abortController,
         model: companionModel || undefined,
         systemPrompt: { type: 'preset', preset: 'claude_code', append: CHARACTER },
-        // Files in the project and the stage. No shell, no web, nobody else's servers.
-        tools: ['Read', 'Glob', 'Grep', ...(live ? ['Edit', 'Write'] : [])],
+        // Files in the project, the terminal and the stage. No web, nobody else's servers.
+        tools: ['Read', 'Glob', 'Grep', 'Skill', ...(live ? ['Edit', 'Write', 'Bash'] : [])],
+        skills: 'all',
         mcpServers: { stage: createStageTools({ project, projectId: turn.project, language: turn.language, journal, comment, walk, live, emit, signal }) },
         strictMcpConfig: true,
         settingSources: ['project'],
         permissionMode: 'acceptEdits',
-        // Files inside the project never get here. Beyond those, only the stage gets a yes.
-        canUseTool: async tool => (tool.startsWith('mcp__stage__')
-          ? { behavior: 'allow' }
-          : { behavior: 'deny', message: 'Only files inside the project are available here.' }),
+        // That mode also lets a command remove files, and those may not be in git yet.
+        settings: { permissions: { ask: ['Bash(rm *)'] } },
+        allowedTools: [...rules].map(rule => `Bash(${rule})`),
+        canUseTool: mayUse,
+        hooks: {
+          PostToolUse: [{ matcher: 'Bash', hooks: [ran] }],
+          PostToolUseFailure: [{ matcher: 'Bash', hooks: [ran] }],
+        },
       },
     })
 
     for await (const message of run) {
       if (message.type === 'system' && message.subtype === 'init') {
         journals.set(message.session_id, journal)
+        granted.set(message.session_id, rules)
         emit({ type: 'session', id: message.session_id })
       }
       else if (message.type === 'assistant' && !message.parent_tool_use_id) {
@@ -170,6 +186,34 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
     }
   } finally {
     signal.removeEventListener('abort', abort)
+  }
+
+  // Files inside the project never get here, nor commands that only look around in it.
+  async function mayUse(tool: string, input: Record<string, unknown>, { suggestions = [], suppressAlwaysAllowRule, signal }: Parameters<CanUseTool>[2]): ReturnType<CanUseTool> {
+    if (tool.startsWith('mcp__stage__')) return { behavior: 'allow' }
+    if (tool !== 'Bash') return { behavior: 'deny', message: 'Only files inside the project are available here.' }
+    const { command, description } = input as { command: string; description?: string }
+    // What “don't ask again” would allow. It is only on offer when all of it is about commands, so the button can say what it does,
+    // and when it lasts: every message is a session of its own to the SDK.
+    const similar = suggestions.flatMap(it => (it.type === 'addRules' && it.behavior === 'allow' && it.destination !== 'session' ? it.rules : [undefined]))
+      .map(rule => (rule?.toolName === 'Bash' ? rule.ruleContent ?? '' : ''))
+    const always = !suppressAlwaysAllowRule && similar.length && similar.every(Boolean) ? similar.map(rule => rule.replace(/[: ]\*$/, '')).join(', ') : undefined
+
+    emit({ type: 'state', state: 'LISTENING' })
+    const answer = await ask({ command, why: description, always }, emit, signal)
+    if (answer === 'no') return { behavior: 'deny', message: 'They would rather not have this command run. Do not try the same thing another way. Go on without it, or ask what they would like instead.' }
+    emit({ type: 'state', state: 'WORKING' })
+    if (answer === 'yes' || !always) return { behavior: 'allow' }
+    for (const rule of similar) rules.add(rule)
+    return { behavior: 'allow', updatedPermissions: [{ type: 'addRules', behavior: 'allow', destination: 'session', rules: similar.map(ruleContent => ({ toolName: 'Bash', ruleContent })) }] }
+  }
+
+  async function ran(...[input]: Parameters<HookCallback>): ReturnType<HookCallback> {
+    if (input.hook_event_name === 'PostToolUse' || input.hook_event_name === 'PostToolUseFailure') {
+      const { command, description } = input.tool_input as { command: string; description?: string }
+      note(journal, description ?? done.Bash(), command)
+    }
+    return {}
   }
 
   function began(tool: string, input: { file_path?: string }) {
