@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { parseUnifiedDiff, spotOf } from '#shared/diff'
 import type { PartUpdate } from '#shared/companion'
-import type { Focus, Scene, Walk, WalkNote, WalkPart } from '#shared/review'
-import { carryOver, type ChangedFile, type Claim, divide, type Division, isChange, linesOf, partsIn, patchOf, readChanges } from './division'
+import type { Focus, SavedWalk, Scene, Walk, WalkNote, WalkPart } from '#shared/review'
+import { carryOver, type ChangedFile, type Claim, clip, divide, type Division, fillGaps, isChange, linesOf, partsIn, patchOf, readChanges } from './division'
 import { findPullRequest, mainBranch, type PullRequest } from './github'
 import type { Project } from './project'
+import { readReview, saveReview } from './reviews'
 
 /** Changes that Claude opened to read, before it has divided them. */
 export interface Reading {
@@ -18,9 +19,13 @@ export interface Reading {
   files: ChangedFile[]
   /** How many lines of each file Claude has seen. */
   seen: Map<string, number>
+  /** True once a division was refused. That happens only once. */
+  sentBack?: boolean
 }
 
-export interface OpenWalk extends Omit<Reading, 'seen'> {
+export interface OpenWalk extends Omit<Reading, 'seen' | 'sentBack'> {
+  /** What was handed over. Its parts are kept up to date. */
+  walk: Walk
   project: Project
   division: Division
   /** The files of each part, in the order to read them. */
@@ -40,7 +45,7 @@ const headOf = async (project: Project) => (await project.git('rev-parse', 'HEAD
 /** Opens a pull request, or everything on this branch that is not in the main one. */
 export async function openChanges(project: Project, number?: number): Promise<Reading> {
   const here = await headOf(project)
-  let reading: Omit<Reading, 'files' | 'seen'>
+  let reading: Omit<Reading, 'files' | 'seen' | 'sentBack'>
   if (number) {
     const pull = await findPullRequest(project, number)
     reading = { name: `PR ${number}`, pull, base: pull.base, head: pull.head, live: pull.head === here }
@@ -143,35 +148,46 @@ export interface PartPlan {
   notes: { file: string; line: number; title: string; text: string }[]
 }
 
-/** Divides what was read into parts. Every changed line has to be somewhere, once, or it says what is wrong. */
-export function startWalk(project: Project, projectId: string, reading: Reading, plan: { before: Scene; after: Scene; parts: PartPlan[] }): Walk {
-  const problems: string[] = []
+/**
+ * Divides what was read into parts. Every changed line ends up in exactly one.
+ * Where the plan is not quite right this puts it right by itself, and `adjusted`
+ * says how. Making Claude do all of it again takes minutes, and shows nothing.
+ */
+export function startWalk(project: Project, projectId: string, reading: Reading, plan: { before: Scene; after: Scene; parts: PartPlan[] }, rest: { title: string; goal: string }) {
   const unread = unreadFiles(reading)
-  if (unread.length) problems.push(`You have not read all of it yet: ${unread.map(file => file.path).join(', ')}.`)
+  if (unread.length) throw new Error(`Nothing was handed over yet, because you have not read all of it: ${unread.map(file => file.path).join(', ')}. Go on with read_changes, and then try again.`)
   const { files } = reading
   const divided = divide(files, plan.parts.map(part => part.changes))
-  problems.push(...divided.problems)
-  const { division } = divided
+  const { division, parts: from, left } = fillGaps(files, divided.division, plan.parts.length)
+  // With this much left over it says too little about the changes. That is worth one more try, but only one.
+  const all = files.filter(file => !file.unread).reduce((sum, file) => sum + file.added + file.removed, 0)
+  if (left > all / 4 && !reading.sentBack) {
+    reading.sentBack = true
+    throw new Error(`Nothing was handed over yet, because too much is in no part. Put this right and try again:\n${divided.problems.map(problem => `- ${problem}`).join('\n')}`)
+  }
+  const adjusted = [...divided.problems]
 
-  const order = plan.parts.map((part, i) => filesIn(files, division, i + 1, part.changes.map(({ file }) => file)))
-  const parts = plan.parts.map(({ title, goal, focus }, i): WalkPart => ({ title, goal, focus, ...contentsOf(files, division, i + 1, order[i]!) }))
+  const planned = from.map((n): Omit<PartPlan, 'notes'> => plan.parts[n - 1] ?? { ...rest, focus: 2, changes: [] })
+  const order = planned.map((part, i) => filesIn(files, division, i + 1, part.changes.map(({ file }) => file)))
+  const parts = planned.map(({ title, goal, focus }, i): WalkPart => ({ title: clip(title, 48), goal: clip(goal, 140), focus, ...contentsOf(files, division, i + 1, order[i]!) }))
+  const shown = parts.map(part => parseUnifiedDiff(part.patch))
   const notes = plan.parts.flatMap(({ notes }, i) => notes.flatMap((note): WalkNote[] => {
     const whole = files.find(({ path }) => path === note.file)
-    const shown = parseUnifiedDiff(parts[i]!.patch).find(({ path }) => path === note.file)
-    const line = whole && shown && numbered(whole)[note.line - 1]
-    const match = line && shown.hunks.flatMap(hunk => hunk.lines).find(({ kind, oldNumber, newNumber }) => kind === line.kind && oldNumber === line.old && newNumber === line.new)
-    if (!match) {
-      problems.push(`Part ${i + 1}: the note “${note.title}” is on line ${note.line} of ${note.file}, which is not in that part.`)
-      return []
+    const line = whole && numbered(whole)[note.line - 1]
+    // The part it was written for comes first, but it may turn out to be in another one.
+    const own = from.indexOf(i + 1)
+    for (const at of [...new Set([own, ...parts.keys()])]) {
+      const file = shown[at]?.find(({ path }) => path === note.file)
+      const match = line && file?.hunks.flatMap(hunk => hunk.lines).find(({ kind, oldNumber, newNumber }) => kind === line.kind && oldNumber === line.old && newNumber === line.new)
+      if (file && match) return [{ ...spotOf(file, match), part: at + 1, title: clip(note.title, 60), text: note.text }]
     }
-    return [{ ...spotOf(shown, match), part: i + 1, title: note.title, text: note.text }]
+    adjusted.push(`The note “${note.title}” is on line ${note.line} of ${note.file}, which is not in any part, so they do not see it. Tell them what it says.`)
+    return []
   }))
-  if (problems.length) throw new Error(`Nothing was handed over yet. Put this right and try again:\n${problems.map(problem => `- ${problem}`).join('\n')}`)
 
   const id = randomUUID()
   const { name, pull, base, head, live } = reading
-  walks.set(id, { name, pull, base, head, live, files, project, division, order })
-  return {
+  const walk: Walk = {
     id,
     name,
     isDemo: false,
@@ -179,11 +195,38 @@ export function startWalk(project: Project, projectId: string, reading: Reading,
     pull: pull && { number: pull.number, title: pull.title, url: pull.url, github: pull.github },
     live,
     files: files.length,
-    before: plan.before,
-    after: plan.after,
+    before: fit(plan.before),
+    after: fit(plan.after),
     parts,
     notes,
   }
+  const open = { name, pull, base, head, live, files, project, division, order, walk }
+  walks.set(id, open)
+  keepWalk(open)
+  return { walk, adjusted }
+}
+
+const fit = ({ line, steps }: Scene): Scene => ({ line: clip(line, 90), steps: steps.map(step => ({ ...step, who: clip(step.who, 24), does: clip(step.does, 48) })) })
+
+// Keeping it -----------------------------------------------------------------
+
+/** Writes down a walk, so it is still there after a restart. Without it you can go on too, so a full disk is no reason to stop. */
+function keepWalk(open: OpenWalk) {
+  const { project: _, walk, division, ...own } = open
+  try {
+    saveReview(walk.project!, { walk, own: { ...own, division: [...division] }, progress: null })
+  } catch (error) {
+    console.warn('The review could not be saved:', error)
+  }
+}
+
+/** The last walk in a project and how far you were, also when the app was restarted since. */
+export function lastWalk(project: Project, projectId: string): SavedWalk | null {
+  const saved = readReview(projectId)
+  if (!saved) return null
+  const { walk, own, progress } = saved
+  if (!walks.has(walk.id)) walks.set(walk.id, { ...own, division: new Map(own.division), walk, project })
+  return { walk: walks.get(walk.id)!.walk, progress }
 }
 
 /** The lines of a file's diff with the numbers they have in the old and the new file. */
@@ -217,5 +260,8 @@ export async function refresh(walk: OpenWalk, part: number): Promise<PartUpdate[
   walk.division = carryOver(walk.files, walk.division, files, part)
   walk.files = files
   walk.order = walk.order.map((order, i) => filesIn(files, walk.division, i + 1, order))
-  return contents().filter((now, i) => now.patch !== before[i]!.patch)
+  const changed = contents().filter((now, i) => now.patch !== before[i]!.patch)
+  for (const part of changed) Object.assign(walk.walk.parts.find(({ id }) => id === part.id)!, part)
+  keepWalk(walk)
+  return changed
 }

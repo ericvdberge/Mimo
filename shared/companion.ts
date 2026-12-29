@@ -105,6 +105,8 @@ export type PartUpdate = Pick<WalkPart, 'id' | 'files' | 'patch' | 'unread'>
 /** Something that can answer. The sample one lives in `composables/companion/mock.ts`, the real one in `claude.ts`. */
 export interface CompanionBackend {
   respond: (request: CompanionRequest, signal: AbortSignal) => AsyncIterable<CompanionEvent>
+  /** Picks up a turn that went on while the page was reloading. Fails when it is gone. */
+  resume?: (turn: string, signal: AbortSignal) => AsyncIterable<CompanionEvent>
   /** Answers an `ask`. Only needed by a backend that asks. */
   answer?: (question: string, answer: Answer) => Promise<void>
 }

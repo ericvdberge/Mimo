@@ -1,10 +1,11 @@
-import type { GitDiffArtifact, PartRef, ReviewArtifact, ReviewComment } from '#shared/artifact'
-import type { OutgoingComment, Walk } from '#shared/review'
+import type { Artifact, GitDiffArtifact, PartRef, ReviewArtifact, ReviewComment } from '#shared/artifact'
+import type { OutgoingComment, SavedWalk, Walk } from '#shared/review'
 
 /** Going through changes together: the story, the overview, part by part, and what is left at the end. */
 export function useWalk() {
   const store = useWalkStore()
   const artifacts = useArtifactsStore()
+  const review = useReviewStore()
   const workspace = useWorkspaceStore()
   const phrases = usePhrases()
   const { present, putAway } = usePresentation()
@@ -20,18 +21,42 @@ export function useWalk() {
 
   /** Starts with the story. Mimo's own notes are waiting at their lines, and at the end. */
   function begin(walk: Walk) {
+    // After a reload it can come by twice: from what was saved, and from Mimo itself.
+    if (store.walks[walk.id]) return
     store.start(walk)
-    const comments = walk.notes.map(({ part, title, text, ...spot }): ReviewComment => ({
-      ...spot,
-      id: crypto.randomUUID(),
-      title,
-      status: 'open',
-      messages: [{ by: 'mimo', text }],
-      part: { walk: walk.id, id: part },
-    }))
-    artifacts.add({ id: `comments-${walk.id}`, type: 'review', title: phrases.value.ui.whatIsLeft, ...labels(walk), data: { comments, walk: walk.id } })
-    return present({ id: `story-${walk.id}`, type: 'story', title: phrases.value.ui.story, ...labels(walk), data: { walk: walk.id, before: walk.before, after: walk.after } })
+    putInDrawers(walk, notesOf(walk))
+    return present(storyOf(walk))
   }
+
+  /** Puts a review back the way it was before the page was reloaded. */
+  function goBackTo({ walk, progress }: SavedWalk) {
+    if (store.walks[walk.id]) return
+    if (!progress) return begin(walk)
+    store.start(walk, progress)
+    review.restore(progress.comments)
+    putInDrawers(walk, progress.comments)
+    artifacts.add(storyOf(walk))
+    if (!progress.shown) return present(storyOf(walk))
+    const isThrough = progress.seen.length === walk.parts.length
+    if (isThrough) artifacts.add(partsOf(walk))
+    // With nothing left to do or to send, it can stay in its drawer.
+    if (isThrough && (progress.sent || progress.comments.every(({ status }) => status === 'fixed'))) return
+    say(phrases.value.whereWeWere)
+    return isThrough ? showRest(walk.id) : showParts(walk.id)
+  }
+
+  const notesOf = (walk: Walk) => walk.notes.map(({ part, title, text, ...spot }): ReviewComment => ({
+    ...spot,
+    id: crypto.randomUUID(),
+    title,
+    status: 'open',
+    messages: [{ by: 'mimo', text }],
+    part: { walk: walk.id, id: part },
+  }))
+  const putInDrawers = (walk: Walk, comments: ReviewComment[]) =>
+    artifacts.add({ id: `comments-${walk.id}`, type: 'review', title: phrases.value.ui.whatIsLeft, ...labels(walk), data: { comments, walk: walk.id } })
+  const storyOf = (walk: Walk): Artifact => ({ id: `story-${walk.id}`, type: 'story', title: phrases.value.ui.story, ...labels(walk), data: { walk: walk.id, before: walk.before, after: walk.after } })
+  const partsOf = (walk: Walk): Artifact => ({ id: `parts-${walk.id}`, type: 'parts', title: phrases.value.ui.parts, ...labels(walk), data: { walk: walk.id } })
 
   function showParts(id: string) {
     const walk = store.walks[id]
@@ -41,7 +66,7 @@ export function useWalk() {
     walk.shown = true
     // It is on stage already, so it only has to come back to Mimo's side.
     if (artifacts.panel(overview)) artifacts.raise(overview)
-    else return present({ id: overview, type: 'parts', title: phrases.value.ui.parts, ...labels(walk), data: { walk: id } })
+    else return present(partsOf(walk))
   }
 
   /** The story is over. If you went on to something else in the meantime, the overview waits until you ask. */
@@ -112,5 +137,5 @@ export function useWalk() {
     if (!workspace.busy) setState('SUCCESS')
   }
 
-  return { begin, showParts, storyDone, openPart, finishPart, showRest, send }
+  return { begin, goBackTo, showParts, storyDone, openPart, finishPart, showRest, send }
 }

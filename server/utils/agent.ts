@@ -9,6 +9,8 @@ import { LIMITS, untilDone } from './terminal'
 import { findWalk, isLive, type OpenWalk } from './walks'
 
 export const Turn = z.object({
+  /** Chosen by the page, so it can find this turn again. */
+  id: z.string().uuid(),
   text: z.string().max(20_000),
   /** Two letters. Used for Mimo's own lines; Claude follows the language it is spoken to in. */
   language: z.string().regex(/^[a-z]{2}$/).default('en'),
@@ -123,7 +125,7 @@ const granted = new Map<string, { commands: Set<string>; sites: Set<string> }>()
 const plain = (text: string) => text.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim()
 
 /** Runs one request to the end, reporting everything that should happen on stage along the way. */
-export async function runTurn(turn: Turn, project: Project, report: (event: CompanionEvent) => void, signal: AbortSignal) {
+export async function runTurn(turn: Turn, project: Project, report: (event: CompanionEvent) => void, signal: AbortSignal, takesLong: () => void) {
   const { companionModel } = useRuntimeConfig()
   const { doing, done } = phrasesFor(turn.language)
   const journal = (turn.session && journals.get(turn.session)) || []
@@ -226,6 +228,7 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
 
   function began(tool: string, input: { file_path?: string }) {
     const name = tool.replace('mcp__stage__', '')
+    if (name === 'open_changes') takesLong()
     const path = (input.file_path && project.local(input.file_path)) || ''
     const file = path.split('/').at(-1)!
     const known = name in doing && (path || !input.file_path)

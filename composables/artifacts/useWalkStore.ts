@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import type { PartRef } from '#shared/artifact'
 import type { PartUpdate } from '#shared/companion'
-import type { Walk } from '#shared/review'
+import type { Progress, Walk } from '#shared/review'
 
 /** A walk with how far you are. */
 export interface OpenWalk extends Walk {
@@ -21,8 +21,11 @@ export const useWalkStore = defineStore('walk', () => {
   /** The comment you want to see where it was placed. The panel that shows it goes there, and clears this. */
   const target = ref<string | null>(null)
 
-  function start(walk: Walk) {
-    walks.value[walk.id] = { ...walk, seen: [], fresh: {}, shown: false }
+  /** The conversation with Mimo in each project. */
+  const sessions = ref<Record<string, string | undefined>>({})
+
+  function start(walk: Walk, { seen = [], fresh = {}, shown = false, sent }: Partial<Progress> = {}) {
+    walks.value[walk.id] = { ...walk, seen, fresh, shown, sent }
     return walks.value[walk.id]!
   }
 
@@ -58,7 +61,7 @@ export const useWalkStore = defineStore('walk', () => {
     return again
   }
 
-  return { walks, target, start, partOf, isSeen, setSeen, update }
+  return { walks, target, sessions, start, partOf, isSeen, setSeen, update }
 })
 
 /** Every line that was added, with the file it is in. Empty ones and lone brackets say nothing. */

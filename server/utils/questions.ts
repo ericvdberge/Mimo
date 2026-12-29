@@ -23,5 +23,8 @@ export function ask(question: Omit<Question, 'id'>, emit: (event: CompanionEvent
   })
 }
 
+/** Whether someone still has to answer it. */
+export const isWaiting = (id: string) => waiting.has(id)
+
 /** Answering twice, or after the turn was stopped, does nothing. */
 export const answerQuestion = (id: string, answer: Answer) => waiting.get(id)?.(answer)

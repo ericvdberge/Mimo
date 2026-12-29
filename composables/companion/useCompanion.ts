@@ -1,7 +1,8 @@
+import type { ReviewComment } from '#shared/artifact'
 import type { Answer, CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard, ProjectInfo, Question } from '#shared/companion'
 import { parseUnifiedDiff } from '#shared/diff'
 import { guessLanguage } from '#shared/phrases'
-import { createClaudeCompanion } from './claude'
+import { createClaudeCompanion, type Unfinished, unfinishedTurn } from './claude'
 import { isEcho, isHum, yesOrNo } from './hearing'
 import { createEars, MicrophoneError } from './listen'
 import { createMockCompanion, createSampleEars } from './mock'
@@ -34,6 +35,9 @@ const MICROPHONE = 'mimo-microphone'
 /** Remembers the project: for this tab, and the last one for a new tab. */
 const PROJECT = 'mimo-project'
 
+/** How a request ended, and the last thing Mimo said about it. */
+interface Ended { outcome: 'done' | 'failed' | 'stopped'; said: string }
+
 /** Runs a conversation and turns what comes back into things that happen on stage. */
 export function useCompanion() {
   const workspace = useWorkspaceStore()
@@ -42,6 +46,7 @@ export function useCompanion() {
   const review = useReviewStore()
   const walks = useWalkStore()
   const walk = useWalk()
+  const saved = useSavedReview()
   const language = useLanguage()
   const phrases = usePhrases()
   const note = useNote()
@@ -67,15 +72,36 @@ export function useCompanion() {
       workspace.projects = status.projects
       const last = sessionStorage.getItem(PROJECT) ?? localStorage.getItem(PROJECT)
       const project = status.projects.find(({ id }) => id === last) ?? status.projects[0]
-      if (project) workIn(project)
+      saved.keepSaving()
       workspace.connection = 'connected'
+      if (project) {
+        workIn(project)
+        await goOnWith(project)
+      }
     }
     else workspace.connection = 'demo'
     if (workspace.voice && localStorage.getItem(MICROPHONE)) await resumeListening()
   }
 
+  /** After a reload: brings back the review you were on, and whatever Mimo was still doing for you. */
+  async function goOnWith(project: ProjectInfo) {
+    const review = await saved.load(project.id)
+    // You may have been quicker.
+    if (workspace.project?.id !== project.id) return
+    if (review) {
+      walks.sessions[project.id] ??= review.progress?.session
+      void walk.goBackTo(review)
+    }
+    const left = unfinishedTurn()
+    if (left?.project === project.id && !workspace.busy) void resume(left)
+  }
+
   function workIn(project: ProjectInfo) {
-    backend = conversations.get(project.id) ?? createClaudeCompanion(project.id)
+    const memory = {
+      get session() { return walks.sessions[project.id] },
+      set session(id) { walks.sessions[project.id] = id },
+    }
+    backend = conversations.get(project.id) ?? createClaudeCompanion(project.id, memory)
     conversations.set(project.id, backend)
     workspace.project = project
     sessionStorage.setItem(PROJECT, project.id)
@@ -90,8 +116,10 @@ export function useCompanion() {
     said = ''
     workspace.messages = []
     void clearStage()
+    const isNew = !conversations.has(project.id)
     workIn(project)
     workspace.say(phrases.value.switched(project.name))
+    if (isNew) void goOnWith(project)
   }
 
   /** The microphone was on last time. Browsers may want a click or a key press first, and until then Mimo hears nothing. */
@@ -239,7 +267,8 @@ export function useCompanion() {
     workspace.log('user', text || attachments.map(a => a.name).join(', '), spoken)
     workspace.draft = ''
     workspace.attachments = []
-    await perform(backend, { text, attachments, spoken, language: language.value }, phrases.value.thinking)
+    const request = { text, attachments, spoken, language: language.value }
+    await perform(signal => backend.respond(request, signal), phrases.value.thinking)
   }
 
   /** Mimo has its hands free, and there is a comment in line. */
@@ -257,7 +286,24 @@ export function useCompanion() {
 
     const by = review.homeOf(comment)?.isDemo ? samples : backend
     const request = { text, attachments: [], spoken: false, language: language.value, comment: { ...comment, files } }
-    const { outcome, said } = await perform(by, request, phrases.value.remark)
+    wrapUp(comment, await perform(signal => by.respond(request, signal), phrases.value.remark))
+  }
+
+  /** Goes on with a turn that was not finished when the page was reloaded. */
+  async function resume({ id, comment: about }: Unfinished) {
+    const { resume } = backend
+    if (!resume) return
+    const comment = about ? review.find(about) : undefined
+    if (comment) {
+      comment.status = 'working'
+      review.paused = false
+    }
+    const ended = await perform(signal => resume(id, signal), phrases.value.thinking, phrases.value.interrupted)
+    if (comment) wrapUp(comment, ended)
+  }
+
+  /** A comment has had its turn. Makes sure it is not left hanging. */
+  function wrapUp(comment: ReviewComment, { outcome, said }: Ended) {
     if (outcome === 'stopped') return
     // It said something, but did not put it with the comment.
     if (comment.status === 'working' && outcome === 'done' && said) review.answer({ id: comment.id, text: said, fixed: false })
@@ -272,7 +318,7 @@ export function useCompanion() {
   }
 
   /** Has a backend work on one request, and lets everything it reports happen on stage. */
-  async function perform(by: CompanionBackend, request: CompanionRequest, opening: string): Promise<{ outcome: 'done' | 'failed' | 'stopped'; said: string }> {
+  async function perform(work: (signal: AbortSignal) => AsyncIterable<CompanionEvent>, opening: string, problem?: string): Promise<Ended> {
     const controller = (turn = new AbortController())
     let said = ''
     let failed = false
@@ -284,7 +330,7 @@ export function useCompanion() {
     try {
       // Mimo can talk while handing something over. Only what would change its pose has to wait for its hands.
       let hands: Promise<void> = Promise.resolve()
-      for await (const event of by.respond(request, controller.signal)) {
+      for await (const event of work(controller.signal)) {
         if (controller.signal.aborted) return { outcome: 'stopped', said }
         if (event.type === 'say') said = event.text
         if (event.type === 'failed') failed = true
@@ -307,6 +353,7 @@ export function useCompanion() {
       if (controller.signal.aborted) return { outcome: 'stopped', said }
       console.error(error)
       await dispatch({ type: 'failed' })
+      if (problem) workspace.say(problem)
       return { outcome: 'failed', said }
     } finally {
       if (turn === controller) {

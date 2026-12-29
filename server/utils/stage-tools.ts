@@ -34,19 +34,20 @@ const Title = z.string().max(40).describe('Shown on the panel. Two to four words
 const Show = z.boolean().default(true).describe('False to look for yourself without handing anything over.')
 const Path = z.string().default('/').describe('Path within the app.')
 
+// Lengths are only advice here: what is too long is shortened. Refusing it would mean doing the whole review again.
 const Scene = z.object({
-  line: z.string().max(90).describe('What it comes down to, in one plain sentence.'),
+  line: z.string().describe('What it comes down to, in one plain sentence. At most 90 characters.'),
   steps: z.array(z.object({
     icon: z.enum(SCENE_ICONS),
-    who: z.string().max(24).describe('The person or part that does it, in everyday words.'),
-    does: z.string().max(48).describe('What it does, in a few words.'),
+    who: z.string().describe('The person or part that does it, in everyday words. At most 24 characters.'),
+    does: z.string().describe('What it does, in a few words. At most 48 characters.'),
     trouble: z.boolean().optional().describe('True where it goes wrong. At most one step, and the last one.'),
   })).min(2).max(5),
 })
 
 const Part = z.object({
-  title: z.string().max(48).describe('What someone can do or notice now. Not the name of a file or a layer.'),
-  goal: z.string().max(140).describe('What this part is for, in one plain sentence.'),
+  title: z.string().describe('What someone can do or notice now. Not the name of a file or a layer. At most 48 characters.'),
+  goal: z.string().describe('What this part is for, in one plain sentence. At most 140 characters.'),
   focus: z.union([z.literal(1), z.literal(2), z.literal(3)]).describe('3 to read closely, 2 to walk through, 1 to skim.'),
   changes: z.array(z.object({
     file: z.string(),
@@ -55,8 +56,8 @@ const Part = z.object({
   notes: z.array(z.object({
     file: z.string(),
     line: z.number().int().min(1).describe('The number in front of the line.'),
-    title: z.string().max(60).describe('What is wrong, in a few words.'),
-    text: z.string().max(280).describe('What happens because of it, and when. Two plain sentences at most.'),
+    title: z.string().describe('What is wrong, in a few words. At most 60 characters.'),
+    text: z.string().describe('What happens because of it, and when. Two plain sentences at most. At most 280 characters.'),
   })).default([]).describe('Only what you would really bring up: a mistake, a risk, a question. Often there are none.'),
 })
 
@@ -75,7 +76,7 @@ export function note(journal: Journal, label: string, detail?: string) {
  * project first, then hands over the result, so a panel never shows anything made up.
  */
 export function createStageTools({ project, projectId, language, journal, sites, comment, walk, live, emit, signal }: Stage) {
-  const { done, tally, mayBrowse } = phrasesFor(language)
+  const { done, tally, mayBrowse, rest } = phrasesFor(language)
   /** Sites that are fine for this one request. */
   const forNow = new Set<string>()
   type Part = Pick<Artifact, 'type' | 'title' | 'detail' | 'data'>
@@ -251,16 +252,16 @@ export function createStageTools({ project, projectId, language, journal, sites,
         from: z.number().int().min(1).default(1),
       }, attempt(async ({ file, from }) => text(await readFileIn(walk ?? opened(), project, file, from)))),
 
-      tool('start_review', 'Hands over the changes you read, divided into parts they can go through one by one, with a short animated story first. Every changed line has to be in exactly one part. If not, nothing is handed over and you hear what is missing.', {
+      tool('start_review', 'Hands over the changes you read, divided into parts they can go through one by one, with a short animated story first. Every changed line belongs in exactly one part. Small gaps are filled in for you, and you hear which.', {
         before: Scene.describe('How it went before: the bug, or what was missing.'),
         after: Scene.describe('How it goes now. Tell it with the same people and parts, so the difference stands out.'),
         parts: z.array(Part).min(1).max(12).describe('In the order that explains it best. Three to seven is usually right.'),
       }, attempt(async (plan) => {
         const reading = opened()
-        const ready = startWalk(project, projectId, reading, plan)
+        const { walk: ready, adjusted } = startWalk(project, projectId, reading, plan, rest)
         emit({ type: 'walk', walk: ready })
         note(journal, done.start_review(reading.name))
-        return text(`It is in their hands. They see the story first, then the ${ready.parts.length} parts, with your ${ready.notes.length} notes at the lines. From here they go on by themselves.`)
+        return text(`It is in their hands. They see the story first, then the ${ready.parts.length} parts, with your ${ready.notes.length} notes at the lines. From here they go on by themselves.${adjusted.length ? `\n\nThis was not quite right in your division, and has been put right. Do not hand it over again:\n${adjusted.map(it => `- ${it}`).join('\n')}` : ''}`)
       })),
 
       tool('show_activity', 'Hands over a list of what you have done in this conversation. The app keeps that list itself.', { title: Title }, attempt(async ({ title }) => {
