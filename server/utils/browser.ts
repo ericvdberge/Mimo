@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { type Browser, type BrowserContextOptions, chromium, type LaunchOptions, type Page } from 'playwright-core'
+import { type BrowserContextOptions, type BrowserType, chromium, type LaunchOptions, type Page } from 'playwright-core'
 import { z } from 'zod'
 import type { VideoData } from '#shared/artifact'
 import { mediaDir, share, shareBytes } from './media'
@@ -16,13 +16,14 @@ export type Step = z.infer<typeof Step>
 
 const SIZE = { width: 1280, height: 800 }
 
-async function launch(): Promise<Browser> {
+/** Starts a browser, whichever there is on this machine. */
+export async function open<T>(start: (browser: BrowserType, way: LaunchOptions) => Promise<T>): Promise<T> {
   const own = useRuntimeConfig().companionBrowser
   const ways: LaunchOptions[] = own ? [{ executablePath: own }] : [{}, { channel: 'chrome' }, { channel: 'msedge' }]
   let problem: unknown
   for (const way of ways) {
     try {
-      return await chromium.launch(way)
+      return await start(chromium, way)
     } catch (error) {
       problem ??= error
     }
@@ -31,7 +32,7 @@ async function launch(): Promise<Browser> {
 }
 
 async function withPage<T>(url: string, options: BrowserContextOptions, use: (page: Page) => Promise<T>) {
-  const browser = await launch()
+  const browser = await open((browser, way) => browser.launch(way))
   try {
     // A dev server may still have to compile something, or reload the first visitor after a change. Get that over with.
     const first = await browser.newPage()
@@ -58,7 +59,7 @@ async function addPointer(page: Page) {
   })
 }
 
-async function perform(page: Page, step: Step, filming: boolean) {
+export async function perform(page: Page, step: Step, filming: boolean) {
   const target = step.target ? page.locator(step.target).first() : null
   if (target && filming) {
     await target.scrollIntoViewIfNeeded()
@@ -95,7 +96,7 @@ async function perform(page: Page, step: Step, filming: boolean) {
   if (filming) await page.waitForTimeout(350)
 }
 
-const settle = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => new Promise<void>(done => setTimeout(done, 250))))
+export const settle = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => new Promise<void>(done => setTimeout(done, 250))))
 
 export async function takeScreenshot(url: string, steps: Step[], phone: boolean) {
   const size = phone ? { width: 390, height: 844 } : SIZE

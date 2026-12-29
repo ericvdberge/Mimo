@@ -201,7 +201,7 @@ export function useCompanion() {
     hush()
   }
 
-  /** Says whether a command may run. */
+  /** Says whether Mimo may do what it asked. */
   async function answer(question: Question, reply: Answer) {
     if (workspace.speaking) hush()
     await backend.answer?.(question.id, reply)

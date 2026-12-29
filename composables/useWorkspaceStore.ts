@@ -41,7 +41,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const doing = ref<Doing>(null)
   /** True while the companion is working through a request. */
   const busy = ref(false)
-  /** Commands Mimo wants to run, waiting for your yes or no. */
+  /** What Mimo wants to do, waiting for your yes or no. */
   const questions = ref<Question[]>([])
   const caption = ref<Caption>({ id: 0, text: usePhrases().value.greeting, tone: 'greeting' })
   /** Only one popover is open at a time. */

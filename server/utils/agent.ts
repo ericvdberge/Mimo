@@ -54,6 +54,11 @@ Before a command that does more than look, the app asks them whether it may run.
 If they say no, leave it at that. Go on without it, or ask what they would rather have.
 The project can have its own skills, which say how things go here. When one fits, or when they mention one, use it, also for getting a pull request.
 
+# The browser you share
+With use_browser you work in a window on their screen. Go through a page the way a person would, a few steps at a time, and check what came of it. Name things the way the page does, such as role=button[name="Save"].
+When they ask you to test something, say what worked and what did not, and only about what you did and saw there. On a test environment you work with their login, so do not remove, send or buy anything unless that is what they asked.
+Logging in is up to them. If you end up at a page for that, ask them in one sentence to log in in the window and to tell you when they are done, and stop there. Never ask for a password.
+
 # Reviewing changes together
 When they ask you to review a pull request or a branch, take them along instead of handing over one long diff. Open it with open_changes, read every line with read_changes, look around the project where you need to, and then call start_review.
 Divide it by what it does, not by file or by layer. A part is one thing that works differently now, from the screen down to the server, tests included. A file that serves two parts is split by line. Renames, formatting and other work nobody needs to study go together in a last part to skim.
@@ -108,8 +113,8 @@ const journals = new Map<string, Journal>()
  */
 const pending = new Map<string, { before: string; touched: Set<string> }>()
 
-/** The commands someone does not want to be asked about again, by session. */
-const granted = new Map<string, Set<string>>()
+/** What someone does not want to be asked about again, by session: commands, and sites in the browser. */
+const granted = new Map<string, { commands: Set<string>; sites: Set<string> }>()
 
 /** Captions are plain text, whatever slips through. */
 const plain = (text: string) => text.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim()
@@ -119,7 +124,7 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
   const { companionModel } = useRuntimeConfig()
   const { doing, done } = phrasesFor(turn.language)
   const journal = (turn.session && journals.get(turn.session)) || []
-  const rules = (turn.session && granted.get(turn.session)) || new Set<string>()
+  const grants = (turn.session && granted.get(turn.session)) || { commands: new Set<string>(), sites: new Set<string>() }
   if (turn.comment && !pending.has(turn.comment.id)) {
     pending.set(turn.comment.id, { before: (await project.changes()).patch, touched: new Set() })
   }
@@ -153,13 +158,13 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
         // Files in the project, the terminal and the stage. No web, nobody else's servers.
         tools: ['Read', 'Glob', 'Grep', 'Skill', ...(live ? ['Edit', 'Write', 'Bash'] : [])],
         skills: 'all',
-        mcpServers: { stage: createStageTools({ project, projectId: turn.project, language: turn.language, journal, comment, walk, live, emit, signal }) },
+        mcpServers: { stage: createStageTools({ project, projectId: turn.project, language: turn.language, journal, sites: grants.sites, comment, walk, live, emit, signal }) },
         strictMcpConfig: true,
         settingSources: ['project'],
         permissionMode: 'acceptEdits',
         // That mode also lets a command remove files, and those may not be in git yet.
         settings: { permissions: { ask: ['Bash(rm *)'] } },
-        allowedTools: [...rules].map(rule => `Bash(${rule})`),
+        allowedTools: [...grants.commands].map(rule => `Bash(${rule})`),
         canUseTool: mayUse,
         hooks: {
           PostToolUse: [{ matcher: 'Bash', hooks: [ran] }],
@@ -171,7 +176,7 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
     for await (const message of run) {
       if (message.type === 'system' && message.subtype === 'init') {
         journals.set(message.session_id, journal)
-        granted.set(message.session_id, rules)
+        granted.set(message.session_id, grants)
         emit({ type: 'session', id: message.session_id })
       }
       else if (message.type === 'assistant' && !message.parent_tool_use_id) {
@@ -199,12 +204,10 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
       .map(rule => (rule?.toolName === 'Bash' ? rule.ruleContent ?? '' : ''))
     const always = !suppressAlwaysAllowRule && similar.length && similar.every(Boolean) ? similar.map(rule => rule.replace(/[: ]\*$/, '')).join(', ') : undefined
 
-    emit({ type: 'state', state: 'LISTENING' })
-    const answer = await ask({ command, why: description, always }, emit, signal)
+    const answer = await ask({ kind: 'command', what: command, why: description, always }, emit, signal)
     if (answer === 'no') return { behavior: 'deny', message: 'They would rather not have this command run. Do not try the same thing another way. Go on without it, or ask what they would like instead.' }
-    emit({ type: 'state', state: 'WORKING' })
     if (answer === 'yes' || !always) return { behavior: 'allow' }
-    for (const rule of similar) rules.add(rule)
+    for (const rule of similar) grants.commands.add(rule)
     return { behavior: 'allow', updatedPermissions: [{ type: 'addRules', behavior: 'allow', destination: 'session', rules: similar.map(ruleContent => ({ toolName: 'Bash', ruleContent })) }] }
   }
 

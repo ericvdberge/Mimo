@@ -5,7 +5,7 @@ const wordsIn = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ??
 /** True for a bare “hm” or “uh”, and for nothing at all. */
 export const isHum = (text: string) => wordsIn(text).every(word => /^(?:[ue]+h*m*|h+m+|m+h*m*|[ao]+h+)$/.test(word))
 
-const YES = /^(?:(?:(?:yes|yeah|yep|sure|ok|okay|ja|jawel|oké|oke|prima)(?: |$))+(?:please|hoor|graag)?|(?:(?:yes|yeah|yep|sure|ok|okay|ja|jawel|oké|oke|prima) )*(?:go ahead|do it|run it|doe maar|is goed|dat is goed|dat mag))$/
+const YES = /^(?:(?:(?:yes|yeah|yep|sure|ok|okay|ja|jawel|oké|oke|prima)(?: |$))+(?:please|hoor|graag)?|(?:(?:yes|yeah|yep|sure|ok|okay|ja|jawel|oké|oke|prima) )*(?:go ahead|do it|run it|doe maar|ga je gang|is goed|dat is goed|dat mag))$/
 const NO = /^(?:(?:(?:no|nope|nah|nee|neen)(?: |$))+(?:thanks|thank you|hoor|dank je|bedankt)?|(?:(?:no|nope|nah|nee|neen) )*(?:don t|don t do it|liever niet|niet doen|doe maar niet))$/
 
 /** A plain yes or no, and nothing else. “No, use the other branch” is a message of its own. */

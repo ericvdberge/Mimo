@@ -27,17 +27,19 @@ export interface CompanionRequest {
   comment?: ReviewComment & { files: string[] }
 }
 
-/** `always` also covers commands like it, for the rest of the conversation. */
+/** `always` also covers what is like it, for the rest of the conversation. */
 export const ANSWERS = ['yes', 'always', 'no'] as const
 export type Answer = typeof ANSWERS[number]
 
-/** A command that only runs if you say so. */
+/** Something that only happens if you say so: running a command, or working on a site where you may be logged in. */
 export interface Question {
   id: string
-  command: string
+  kind: 'command' | 'site'
+  /** The command, or the address. */
+  what: string
   /** What it is for, in a few words. */
   why?: string
-  /** What `always` would cover, such as `gh pr`. Without it, that is not on offer. */
+  /** What `always` would cover, such as `gh pr` or `test.example.com`. Without it, that is not on offer. */
   always?: string
 }
 
