@@ -43,7 +43,7 @@ Then switch on the microphone and say what you need. Mimo starts on `.playground
 
 At the top right you see which project Mimo works in. Press the name to switch, or choose **Open a folder** to add one from your machine. You can paste a path there too.
 
-- Every project has its own conversation, its own drawers and its own running app, so you can go back and carry on. Reloading the page starts new conversations.
+- Every project has its own conversation, its own drawers and its own running app, so you can go back and carry on. Reloading the page starts new conversations, except where you are going through a review.
 - Mimo does one thing at a time. To have it work on two projects at once, open a second tab and choose the other project there. Keep the microphone on in only one of them, or both will hear you.
 - Taking a project off the list changes nothing in its folder. The list is in `.data/projects.json`.
 
@@ -154,7 +154,7 @@ Click a line number in a diff and write what should be different. Your comment j
 - **Stop** holds the queue, and so does an error. Press **Continue** in the panel to go on.
 - **See all** hands you the whole list, which also lives in the middle drawer.
 
-Every comment is a request that is billed, like a message. Comments are not kept when you reload the page, and they stay on this machine, unless you send them to GitHub at the end of a review.
+Every comment is a request that is billed, like a message. Comments are not kept when you reload the page, except those in a review. They stay on this machine, unless you send them to GitHub at the end of a review.
 
 ### Going through a pull request together
 
@@ -166,11 +166,13 @@ Ask Mimo to review a pull request by number, or the branch you are on. A list of
 4. **Seen** ticks the part off and brings you back to the overview. If a fix changes a part you had ticked off, it asks you to look again.
 5. **What’s left** lists what is still open. Leave out what you do not agree with, and send the rest to GitHub. It arrives as a draft review that only you can see, until you submit it there.
 
-Mimo divides by line, not by file: a file that serves three purposes shows up in three parts. The server checks that every changed line is in exactly one part, and refuses the division otherwise, so nothing goes unseen. It also builds the diff of each part itself. Lock files and other generated files count as one block, with nothing to read.
+Mimo divides by line, not by file: a file that serves three purposes shows up in three parts. The server makes sure that every changed line is in exactly one part, so nothing goes unseen. What Mimo left out goes along with the rest of its file, or gets a part of its own at the end. It also builds the diff of each part itself. Lock files and other generated files count as one block, with nothing to read.
 
 - Pull requests come from GitHub through the [GitHub CLI](https://cli.github.com), with the account that is logged in on this machine. Without it, Mimo can still get one with git, but without its title and without sending anything back.
 - Your folder stays as it is. If it holds the pull request, Mimo can fix things in it. If it holds something else, Mimo can only talk about the changes. Check out the branch first if you want it to change them.
 - Fixes stay uncommitted, like everything else Mimo does.
+- Reloading the page brings back the last review of a project: the parts you have seen, your comments and the conversation. It is in `.data/reviews`, with the code it is about, until you throw it out of the drawers or start another one. Comments that were in line wait for **Continue**.
+- Mimo goes on when the page reloads or closes: a review for half an hour, anything else for a minute. After that it stops. **Stop** stops it right away.
 - A large pull request takes a lot of reading, and that is billed like any other request.
 
 It expects a project that uses Git, Vite and Vitest. For other tools, add an `atelier.json` to the project that says how to start the app and how to get a Vitest or Jest report. The address of a test environment goes there too, as `site`:

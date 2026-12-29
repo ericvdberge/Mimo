@@ -1,4 +1,4 @@
-import type { DiffSpot } from './artifact'
+import type { DiffSpot, ReviewComment } from './artifact'
 
 /** What a step in a scene looks like. */
 export const SCENE_ICONS = ['person', 'screen', 'button', 'message', 'code', 'server', 'database', 'file', 'queue', 'check', 'lock', 'clock', 'network', 'robot', 'test'] as const
@@ -63,3 +63,17 @@ export interface Walk {
 export interface OutgoingComment extends DiffSpot {
   text: string
 }
+
+/** How far you are with a walk. The page keeps this, and the server saves it. */
+export interface Progress {
+  seen: number[]
+  fresh: Record<number, string[]>
+  shown: boolean
+  sent?: string
+  comments: ReviewComment[]
+  /** The conversation it came from, so Mimo still knows what it read. */
+  session?: string
+}
+
+/** What is saved of a walk. Without progress, the page has not picked it up yet. */
+export interface SavedWalk { walk: Walk; progress: Progress | null }

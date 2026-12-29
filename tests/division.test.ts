@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { carryOver, divide, isChange, linesOf, patchOf, readChanges } from '../server/utils/division.ts'
+import { carryOver, clip, divide, fillGaps, isChange, linesOf, patchOf, readChanges } from '../server/utils/division.ts'
 import { parseUnifiedDiff } from '../shared/diff.ts'
 
 const RAW = `diff --git a/src/pour.ts b/src/pour.ts
@@ -148,4 +148,28 @@ index 1..2 100644
   ])
   assert.deepEqual(file!.hunks.map(({ follows }) => follows), [false, true])
   assert.deepEqual([file!.added, file!.removed], [1, 0])
+})
+
+test('gives left over lines to the only part of their file, and drops parts without changes', () => {
+  const { division } = divide(files, [[{ file: 'src/gone.ts' }], [{ file: 'src/pour.ts', lines: '2-3' }, { file: 'src/new name.ts' }, ...whole]])
+  const { division: full, parts, left } = fillGaps(files, division, 2)
+  assert.deepEqual([parts, left], [[2], 0])
+  for (const file of files) {
+    const { lines } = full.get(file.path)!
+    if (!file.unread) assert.ok(linesOf(file).every((line, i) => lines[i] === (isChange(line) ? 1 : 0)))
+  }
+})
+
+test('puts lines that could go either way, and files nobody mentioned, in a part of their own', () => {
+  const { division } = divide(files, [[{ file: 'src/pour.ts', lines: '2-3' }], [{ file: 'src/pour.ts', lines: '7' }, { file: 'src/new name.ts' }]])
+  const { division: full, parts, left } = fillGaps(files, division, 2)
+  assert.deepEqual([parts, left], [[1, 2, 0], 1])
+  assert.equal(full.get('src/pour.ts')!.lines[9], 3)
+  assert.deepEqual([full.get('src/moved.ts')!.whole, full.get('package-lock.json')!.whole], [3, 3])
+})
+
+test('shortens between two words', () => {
+  assert.equal(clip('It fits.', 8), 'It fits.')
+  assert.equal(clip('The app forgets what you typed', 20), 'The app forgets…')
+  assert.equal(clip('x'.repeat(30), 10), `${'x'.repeat(9)}…`)
 })

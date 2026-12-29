@@ -9,24 +9,63 @@ const toBase64 = (file: File) => new Promise<string>((resolve, reject) => {
 
 const pack = ({ name, file }: Attachment) => toBase64(file).then(data => ({ name, type: file.type, data }))
 
+/** What Mimo is doing for this tab, so it can be picked up again after a reload. */
+export interface Unfinished { id: string; project: string; comment?: string }
+const TURN = 'mimo-turn'
+
+export function unfinishedTurn(): Unfinished | null {
+  return JSON.parse(sessionStorage.getItem(TURN) ?? 'null') as Unfinished | null
+}
+const forgetTurn = (id: string) => {
+  if (unfinishedTurn()?.id === id) sessionStorage.removeItem(TURN)
+}
+
+/** Remembers which conversation this is. */
+export interface Memory { session?: string }
+
 /** Claude, by way of this app's own server. It works in one project, and the conversation carries on from one request to the next. */
-export function createClaudeCompanion(project: string): CompanionBackend {
-  let session: string | undefined
+export function createClaudeCompanion(project: string, memory: Memory): CompanionBackend {
+  /** Passes on what a turn reports. Only when it is over or stopped is there nothing left to come back to. */
+  async function* follow(id: string, response: Response): AsyncGenerator<CompanionEvent> {
+    if (!response.ok || !response.body) {
+      forgetTurn(id)
+      throw new Error(`The companion answered with ${response.status}`)
+    }
+    let named = false
+    for await (const line of lines(response.body)) {
+      const event = JSON.parse(line) as CompanionEvent
+      if (event.type === 'session') {
+        named = true
+        memory.session = event.id
+        continue
+      }
+      // It could not even begin, so the conversation it had to go on with may be gone.
+      if (event.type === 'failed' && !named) memory.session = undefined
+      yield event
+    }
+    forgetTurn(id)
+  }
+
+  /** The server goes on when this page leaves, so stopping has to be said out loud. */
+  function stopWith(signal: AbortSignal, id: string) {
+    signal.addEventListener('abort', () => {
+      forgetTurn(id)
+      void fetch(`/api/companion/turns/${id}/stop`, { method: 'POST', keepalive: true }).catch(() => {})
+    }, { once: true })
+  }
 
   return {
     async* respond({ text, attachments, spoken, language, comment }, signal) {
-      const response = await fetch('/api/companion/respond', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ project, text, spoken, language, session, comment, attachments: await Promise.all(attachments.map(pack)) }),
-        signal,
-      })
-      if (!response.ok || !response.body) throw new Error(`The companion answered with ${response.status}`)
-      for await (const line of lines(response.body)) {
-        const event = JSON.parse(line) as CompanionEvent
-        if (event.type === 'session') session = event.id
-        else yield event
-      }
+      const id = crypto.randomUUID()
+      const body = JSON.stringify({ id, project, text, spoken, language, session: memory.session, comment, attachments: await Promise.all(attachments.map(pack)) })
+      if (signal.aborted) return
+      stopWith(signal, id)
+      sessionStorage.setItem(TURN, JSON.stringify({ id, project, comment: comment?.id } satisfies Unfinished))
+      yield* follow(id, await fetch('/api/companion/respond', { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal }))
+    },
+    async* resume(id, signal) {
+      stopWith(signal, id)
+      yield* follow(id, await fetch(`/api/companion/turns/${id}`, { signal }))
     },
     answer: (question, answer) => $fetch(`/api/companion/questions/${question}`, { method: 'POST', body: { answer } }),
   }

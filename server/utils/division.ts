@@ -167,6 +167,43 @@ export function divide(files: ChangedFile[], parts: Claim[][]) {
   return { division, problems }
 }
 
+/**
+ * Finds a place for whatever `divide` left over, so a review never waits for a
+ * perfect division. Lines go along with the only part their file is in. If that
+ * does not say enough, they form a part of their own at the end. Parts without
+ * changes go. `parts` has the number each one had before, 0 for the one that was
+ * added, and `left` is how many lines ended up in that one.
+ */
+export function fillGaps(files: ChangedFile[], division: Division, count: number) {
+  const extra = count + 1
+  let left = 0
+  const settled: Division = new Map(files.map((file) => {
+    const { lines, whole } = division.get(file.path)!
+    const all = linesOf(file)
+    if (file.unread || !all.some(isChange)) return [file.path, { lines, whole: whole || extra }]
+    const mine = partsIn(division, file.path)
+    const home = mine.size === 1 ? [...mine][0]! : extra
+    return [file.path, { whole, lines: lines.map((owner, i) => {
+      if (owner || !isChange(all[i]!)) return owner
+      if (home === extra) left++
+      return home
+    }) }]
+  }))
+  const used = new Set(files.flatMap(file => [...partsIn(settled, file.path)]))
+  const kept = Array.from({ length: extra }, (_, i) => i + 1).filter(part => used.has(part))
+  const now = (part: number) => kept.indexOf(part) + 1
+  for (const mine of settled.values()) Object.assign(mine, { whole: now(mine.whole), lines: mine.lines.map(now) })
+  return { division: settled, parts: kept.map(part => (part === extra ? 0 : part)), left }
+}
+
+/** Shortens a text that does not fit, between two words where it can. */
+export function clip(text: string, max: number) {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${cut.slice(0, space > max / 2 ? space : undefined).replace(/[\s,.;:]+$/, '')}…`
+}
+
 /** An empty line between two pieces of code goes with its neighbour. Asking about those would be petty. */
 function adoptBlanks(all: string[], owners: number[]) {
   const isLoose = (i: number) => isChange(all[i]!) && !owners[i] && isBlank(all[i]!)

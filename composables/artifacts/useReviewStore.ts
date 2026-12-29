@@ -33,6 +33,8 @@ export const useReviewStore = defineStore('review', () => {
   const commentsOn = (diff: GitDiffArtifact) => reviewOf(diff)?.data.comments.filter(comment => comment.part?.id === diff.data.part?.id) ?? []
   const homeOf = (comment: ReviewComment) => reviews.value.find(review => review.data.comments.includes(comment))
 
+  const find = (id: string) => reviews.value.flatMap(review => review.data.comments).find(comment => comment.id === id)
+
   function enqueue(comment: ReviewComment) {
     // Stopping was about what was in line back then.
     if (!queue.value.length) paused.value = false
@@ -89,6 +91,13 @@ export const useReviewStore = defineStore('review', () => {
     for (const comment of queue.value) comment.status = 'queued'
   }
 
+  /** After a reload. What was in line waits until you say to go on, because every comment is billed. */
+  function restore(comments: ReviewComment[]) {
+    for (const comment of comments) if (comment.status === 'working') comment.status = 'queued'
+    turns = Math.max(turns, ...comments.map(comment => comment.turn ?? 0))
+    if (comments.some(comment => comment.status === 'queued')) paused.value = true
+  }
+
   function pause() {
     letGo()
     paused.value = queue.value.length > 0
@@ -96,7 +105,7 @@ export const useReviewStore = defineStore('review', () => {
 
   function answer({ id, text, fixed, changes, parts }: Omit<Extract<CompanionEvent, { type: 'comment' }>, 'type'>) {
     // You may have thrown it away in the meantime.
-    const comment = reviews.value.flatMap(review => review.data.comments).find(comment => comment.id === id)
+    const comment = find(id)
     if (!comment) return
     // Mimo may put it differently on second thoughts.
     const last = comment.messages.at(-1)
@@ -133,5 +142,5 @@ export const useReviewStore = defineStore('review', () => {
     if (again.length) workspace.say(phrases.value.lookAgain(again))
   }
 
-  return { paused, queue, next, reviewOf, commentsOn, homeOf, place, reply, takeBack, remove, letGo, pause, answer }
+  return { paused, queue, next, reviewOf, commentsOn, homeOf, find, place, reply, takeBack, remove, letGo, pause, restore, answer }
 })

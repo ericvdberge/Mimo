@@ -1,5 +1,8 @@
 /** Takes a project off the list. Nothing in its folder changes. */
 export default defineEventHandler((event) => {
-  forgetProject(getRouterParam(event, 'id') ?? '')
+  const id = getRouterParam(event, 'id') ?? ''
+  // Only for a project it knows, because the id becomes the name of a file.
+  if (findProject(id)) dropReview(id)
+  forgetProject(id)
   return null
 })
