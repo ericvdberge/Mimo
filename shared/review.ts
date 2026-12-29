@@ -41,14 +41,8 @@ export interface WalkNote extends DiffSpot {
   text: string
 }
 
-/** Where a pull request lives. */
-export type Host = 'github' | 'azure'
-
-/**
- * How a review ends: as a draft you still submit yourself, approved, or waiting for
- * the author. Every host has its own way of saying that, and a draft only exists on GitHub.
- */
-export const ENDINGS = ['draft', 'approve', 'wait'] as const
+/** How a review ends: approved, or waiting for the author. What that is called differs per place. */
+export const ENDINGS = ['approve', 'wait'] as const
 export type Ending = (typeof ENDINGS)[number]
 
 /** A set of changes to go through together, part by part. */
@@ -58,8 +52,8 @@ export interface Walk {
   name: string
   isDemo: boolean
   project?: string
-  /** The pull request it is about. `canSend` is true when you are logged in there, `own` when you cannot judge it because it is yours. */
-  pull?: { number: number; title: string; url: string; host: Host; canSend: boolean; own?: boolean }
+  /** The pull request it is about. */
+  pull?: { number: number; title: string; url: string }
   /** True when this is what the project folder holds now, so Mimo can change it. */
   live: boolean
   files: number
@@ -69,10 +63,16 @@ export interface Walk {
   notes: WalkNote[]
 }
 
-/** A comment on its way to the pull request. */
+/** A comment on its way to the author. */
 export interface OutgoingComment extends DiffSpot {
+  id: string
   text: string
 }
+
+/** What goes along when you finish: what is still open, without what you and Mimo said about it afterwards. */
+export const outgoing = (comments: ReviewComment[]) => comments.filter(({ status, sent }) => status === 'open' && !sent)
+  .map(({ id, file, line, removed, code, above, title, messages }): OutgoingComment =>
+    ({ id, file, line, removed, code, above, text: [title && `**${title}**`, messages[0]!.text].filter(Boolean).join('\n\n') }))
 
 /** How far you are with a walk. The page keeps this, and the server saves it. */
 export interface Progress {

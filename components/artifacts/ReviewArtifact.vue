@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ExternalLink } from '@lucide/vue'
 import type { ReviewArtifact } from '#shared/artifact'
-import type { Ending } from '#shared/review'
+import { type Ending, outgoing } from '#shared/review'
 
 const props = defineProps<{ artifact: ReviewArtifact; expanded: boolean; settled: boolean }>()
 
@@ -12,43 +12,20 @@ const name = (path: string) => path.split('/').at(-1)
 
 // At the end of a walk ------------------------------------------------------
 const store = useWalkStore()
-const { openPart, send } = useWalk()
+const workspace = useWorkspaceStore()
+const { openPart } = useWalk()
+const { finishReview } = useCompanion()
 const walk = computed(() => (props.artifact.data.walk ? store.walks[props.artifact.data.walk] : undefined))
 const open = computed(() => comments.value.filter(comment => comment.status === 'open'))
 /** What still needs you comes first there. */
 const listed = computed(() => (walk.value ? comments.value.toSorted((a, b) => Number(a.status === 'fixed') - Number(b.status === 'fixed')) : comments.value))
-const unsent = computed(() => open.value.filter(comment => !comment.sent))
-
-/** A sample shows what you could do, though nothing goes anywhere. */
-const canSend = computed(() => !!walk.value?.pull && (walk.value.pull.canSend || walk.value.isDemo))
-/** A draft is ended over there, and GitHub does not take a second review next to it. */
-const canJudge = computed(() => canSend.value && !walk.value!.pull!.own && walk.value!.ending !== 'draft')
+const unsent = computed(() => outgoing(comments.value).length)
 /** Once you have said it, only something new is a reason to say it again. */
-const offers = (ending: Ending) => canJudge.value && (walk.value!.ending !== ending || unsent.value.length > 0)
-const canDraft = computed(() => canSend.value && walk.value!.pull!.host === 'github' && unsent.value.length > 0)
+const offers = (ending: Ending) => walk.value!.ending !== ending || unsent.value > 0
 const hint = computed(() => {
-  const { pull, ending } = walk.value!
-  if (!canSend.value) return phrases.value.needsLogin(pull!.host)
-  if (ending && !unsent.value.length) return phrases.value.ended[ending]
-  if (pull!.own) return phrases.value.ownPull
-  if (!canJudge.value) return phrases.value.ended.draft
-  return [phrases.value.goesAlong(unsent.value.length), pull!.host === 'github' && phrases.value.waitIsChanges].filter(Boolean).join(' ')
+  const { ending } = walk.value!
+  return ending && !unsent.value ? phrases.value.ended[ending] : phrases.value.goesAlong(unsent.value)
 })
-
-const sending = ref<Ending | null>(null)
-/** What went wrong, if it did not work. */
-const problem = ref('')
-async function finish(ending: Ending) {
-  sending.value = ending
-  problem.value = ''
-  try {
-    await send(walk.value!.id, ending, unsent.value)
-  } catch (error) {
-    problem.value = error instanceof Error ? error.message : String(error)
-  } finally {
-    sending.value = null
-  }
-}
 </script>
 
 <template>
@@ -77,13 +54,12 @@ async function finish(ending: Ending) {
     </ol>
 
     <div v-if="walk?.pull" class="flex flex-col gap-2 px-3 pb-1 text-[13px] text-soft">
-      <p v-if="problem" class="scroll-quiet max-h-14 overflow-y-auto text-rose" role="alert">{{ problem }}</p>
+      <p v-if="walk.problem" class="scroll-quiet max-h-14 overflow-y-auto text-rose" role="alert">{{ walk.problem }}</p>
       <p v-else>{{ hint }}</p>
-      <div class="flex flex-wrap items-center justify-end gap-2 empty:hidden">
-        <a v-if="walk.sent" :href="walk.sent" target="_blank" rel="noopener" class="mr-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-violet transition-colors hover:bg-mist">{{ phrases.seeAt(walk.pull.host) }}<ExternalLink :size="14" :stroke-width="2" /></a>
-        <button v-if="canDraft" type="button" class="rounded-full px-3 py-1.5 transition-colors hover:bg-ink/5 hover:text-ink disabled:opacity-40" :disabled="!!sending" @click="finish('draft')">{{ sending === 'draft' ? phrases.ui.sending : phrases.ui.asDraft }}</button>
-        <button v-if="offers('wait')" type="button" class="rounded-full bg-mist px-3.5 py-1.5 text-violet transition-colors hover:bg-lavender/40 disabled:opacity-40" :disabled="!!sending" @click="finish('wait')">{{ sending === 'wait' ? phrases.ui.sending : phrases.ui.waitForAuthor }}</button>
-        <button v-if="offers('approve')" type="button" class="rounded-full bg-violet px-3.5 py-1.5 text-white transition-opacity disabled:opacity-40" :disabled="!!sending" @click="finish('approve')">{{ sending === 'approve' ? phrases.ui.sending : phrases.ui.approve }}</button>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <a v-if="walk.sent" :href="walk.sent" target="_blank" rel="noopener" class="mr-auto -ml-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-violet transition-colors hover:bg-mist">{{ phrases.ui.seeIt }}<ExternalLink :size="14" :stroke-width="2" /></a>
+        <button v-if="offers('wait')" type="button" class="rounded-full bg-mist px-3.5 py-1.5 text-violet transition-colors hover:bg-lavender/40 disabled:opacity-40" :disabled="workspace.busy" @click="finishReview(walk.id, 'wait')">{{ walk.finishing === 'wait' ? phrases.ui.sending : phrases.ui.waitForAuthor }}</button>
+        <button v-if="offers('approve')" type="button" class="rounded-full bg-violet px-3.5 py-1.5 text-white transition-opacity disabled:opacity-40" :disabled="workspace.busy" @click="finishReview(walk.id, 'approve')">{{ walk.finishing === 'approve' ? phrases.ui.sending : phrases.ui.approve }}</button>
       </div>
     </div>
   </div>

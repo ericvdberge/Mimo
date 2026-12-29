@@ -17,12 +17,7 @@ export function readReview(project: string): SavedReview | null {
   if (!existsSync(fileOf(project))) return null
   try {
     const saved = JSON.parse(readFileSync(fileOf(project), 'utf8')) as SavedReview
-    if (!saved.walk?.id || !saved.own?.division) return null
-    // Reviews from before Azure DevOps only said whether they could go to GitHub.
-    for (const pull of [saved.walk.pull, saved.own.pull] as ({ github?: boolean; host?: string } | undefined)[]) {
-      if (pull && !pull.host) Object.assign(pull, { host: 'github', canSend: !!pull.github, own: false })
-    }
-    return saved
+    return saved.walk?.id && saved.own?.division ? saved : null
   } catch (error) {
     console.warn('The saved review could not be read:', error)
     return null

@@ -1,6 +1,6 @@
 import type { Artifact, ReviewComment } from './artifact'
 import type { MascotState } from './mascot'
-import type { Walk, WalkPart } from './review'
+import type { Ending, OutgoingComment, Walk, WalkPart } from './review'
 
 export interface Attachment {
   id: string
@@ -25,6 +25,8 @@ export interface CompanionRequest {
   language: string
   /** Set when this is about a comment on the changes. `files` are the ones in that diff. */
   comment?: ReviewComment & { files: string[] }
+  /** Set when you are done with a review. The comments go along. */
+  finish?: { walk: string; ending: Ending; comments: OutgoingComment[] }
 }
 
 /** `always` also covers what is like it, for the rest of the conversation. */
@@ -92,6 +94,8 @@ export type CompanionEvent =
   | { type: 'comment'; id: string; text: string; fixed: boolean; changes?: { branch: string; patch: string }; parts?: PartUpdate[] }
   /** Changes to go through together. Resolves once the mascot has handed over the first of it, the story. */
   | { type: 'walk'; walk: Walk }
+  /** What came of finishing a review. `comments` are the ones that are with the pull request now, also if the rest did not work. */
+  | { type: 'finished'; walk: string; ending: Ending; done: boolean; text: string; link?: string; comments: string[] }
   /** Asks you something. The backend waits for `answer` before it goes on. */
   | { type: 'ask'; question: Question }
   /** Names the conversation, so the next request can continue it. */

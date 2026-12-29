@@ -15,6 +15,10 @@ export interface OpenWalk extends Walk {
   sent?: string
   /** How you ended it. */
   ending?: Ending
+  /** What Mimo is putting on the pull request right now. */
+  finishing?: Ending
+  /** Why that did not work. */
+  problem?: string
 }
 
 /** The changes you are going through part by part, by id. What you do with them is in `useWalk`. */
@@ -26,7 +30,7 @@ export const useWalkStore = defineStore('walk', () => {
   /** The conversation with Mimo in each project. */
   const sessions = ref<Record<string, string | undefined>>({})
 
-  function start(walk: Walk, { seen = [], fresh = {}, shown = false, sent, ending = sent ? 'draft' : undefined }: Partial<Progress> = {}) {
+  function start(walk: Walk, { seen = [], fresh = {}, shown = false, sent, ending }: Partial<Progress> = {}) {
     walks.value[walk.id] = { ...walk, seen, fresh, shown, sent, ending }
     return walks.value[walk.id]!
   }

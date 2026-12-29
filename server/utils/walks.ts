@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { parseUnifiedDiff, spotOf } from '#shared/diff'
+import { findSpot, parseUnifiedDiff, spotOf } from '#shared/diff'
 import type { PartUpdate } from '#shared/companion'
-import type { Focus, SavedWalk, Scene, Walk, WalkNote, WalkPart } from '#shared/review'
+import type { Focus, OutgoingComment, SavedWalk, Scene, Walk, WalkNote, WalkPart } from '#shared/review'
 import { carryOver, type ChangedFile, type Claim, clip, divide, type Division, fillGaps, isChange, linesOf, partsIn, patchOf, readChanges } from './division'
-import { findPullRequest, mainBranch, type PullRequest } from './pulls'
+import type { PlacedComment } from './finishing'
+import { findPullRequest, mainBranch, type PullRequest } from './github'
 import type { Project } from './project'
 import { readReview, saveReview } from './reviews'
 
@@ -42,12 +43,24 @@ export const findWalk = (id: string) => walks.get(id)
 
 const headOf = async (project: Project) => (await project.git('rev-parse', 'HEAD')).trim()
 
-/** Opens a pull request, or everything on this branch that is not in the main one. */
-export async function openChanges(project: Project, number?: number): Promise<Reading> {
+/** Both sides of a pull request, as git knows them here. */
+export interface Sides { base: string; head: string }
+
+/** A pull request that was fetched some other way. The project folder stays as it is. */
+async function betweenSides(project: Project, number: number, sides: Sides): Promise<PullRequest> {
+  const commit = async (ref: string) => (await project.git('rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`).catch(() => { throw new Error(`There is no ${ref} here. Fetch it with git first.`) })).trim()
+  const [target, head] = [await commit(sides.base), await commit(sides.head)]
+  return { number, title: '', body: '', author: '', url: '', head, base: (await project.git('merge-base', target, head)).trim() }
+}
+
+/** Opens a pull request, or everything on this branch that is not in the main one. `sides` is for one that has to be fetched in the project's own way. */
+export async function openChanges(project: Project, number?: number, sides?: Sides): Promise<Reading> {
   const here = await headOf(project)
   let reading: Omit<Reading, 'files' | 'seen' | 'sentBack'>
   if (number) {
-    const pull = await findPullRequest(project, number)
+    const pull = await (sides ? betweenSides(project, number, sides) : findPullRequest(project, number).catch((error) => {
+      throw new Error(`${error instanceof Error ? error.message : error}\nFind out from the project how to get pull requests here, fetch both sides of this one with git, and call this again with head and base.`)
+    }))
     reading = { name: `PR ${number}`, pull, base: pull.base, head: pull.head, live: pull.head === here }
   }
   else {
@@ -192,7 +205,7 @@ export function startWalk(project: Project, projectId: string, reading: Reading,
     name,
     isDemo: false,
     project: projectId,
-    pull: pull && { number: pull.number, title: pull.title, url: pull.url, host: pull.host, canSend: pull.canSend, own: pull.own },
+    pull: pull && { number: pull.number, title: pull.title, url: pull.url },
     live,
     files: files.length,
     before: fit(plan.before),
@@ -207,6 +220,21 @@ export function startWalk(project: Project, projectId: string, reading: Reading,
 }
 
 const fit = ({ line, steps }: Scene): Scene => ({ line: clip(line, 90), steps: steps.map(step => ({ ...step, who: clip(step.who, 24), does: clip(step.does, 48) })) })
+
+// Finishing it ---------------------------------------------------------------
+
+/** Finds the lines the comments are about in the pull request itself: here they may have been rewritten since. */
+export async function placeComments({ project, base, head }: OpenWalk, comments: OutgoingComment[]) {
+  const files = parseUnifiedDiff(await project.compare(base, head))
+  // The project may be one folder of a larger repository.
+  const prefix = (await project.git('rev-parse', '--show-prefix')).trim()
+  return comments.map(({ id, file: path, text, removed, ...spot }): PlacedComment => {
+    const file = files.find(file => file.path === path)
+    const found = file && findSpot(file, { ...spot, removed, file: path, now: undefined })
+    const at = found && !found.rewritten ? { line: found.number, removed } : {}
+    return { id, file: prefix + path, text, code: spot.code, ...at }
+  })
+}
 
 // Keeping it -----------------------------------------------------------------
 
