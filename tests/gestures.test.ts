@@ -56,6 +56,8 @@ let control: HandControl
 let pulled: number[] = []
 let signs = 0
 let pressed = 0
+/** What the page says about how far a hand can move and still click. */
+let slack = 0.024
 
 beforeEach(() => {
   did = []
@@ -63,12 +65,17 @@ beforeEach(() => {
   now = 1000
   signs = 0
   useful = true
+  slack = 0.024
   // Only what is new, or every frame would be in the list.
   const note = (what: string) => { if (did.at(-1) !== what) did.push(what) }
   control = new HandControl({
     hover: () => note('hover'),
     leave: () => note('leave'),
-    press: ({ x }) => { pressed = x; note('press') },
+    press: ({ x }) => {
+      pressed = x
+      note('press')
+      return slack
+    },
     drag: () => note('drag'),
     release: clean => note(clean ? 'release' : 'cancel'),
     stretch: (_, total) => { note('stretch'); pulled.push(total) },
@@ -104,6 +111,61 @@ test('a pinch is about what you pointed at, also when the hand shifts', () => {
   show(200, at(0.52, 0.5, POINT))
   assert.equal(Math.round(pressed), 500)
   assert.deepEqual(did, ['hover', 'press', 'release', 'hover'])
+})
+
+/** Fingers that close or open, as a camera sees it: over a few pictures, and the hand goes along. */
+const closing = (x: number, to: number) => (t: number) => ({ x: x + (to - x) * t, y: 0.5, pose: t < 0.3 ? 'steer' : 'other', gap: 0.8 - 0.55 * t, curled: false }) as const
+const opening = (x: number, to: number) => (t: number) => closing(to, x)(1 - t)
+
+test('fingers that close do not take along what you point at', () => {
+  show(800, at(0.5, 0.5, POINT))
+  show(200, closing(0.5, 0.54))
+  show(150, at(0.54, 0.5, PINCH))
+  assert.ok(Math.abs(pressed - 500) < 8, `${pressed}`)
+  show(200, opening(0.54, 0.5))
+  assert.deepEqual(did, ['hover', 'press', 'release', 'hover'])
+})
+
+test('a button forgives more movement than something that scrolls', () => {
+  const pinch = () => {
+    did = []
+    show(500, at(0.5, 0.5, POINT))
+    show(200, closing(0.5, 0.52))
+    show(200, from(0.52, 0.57, PINCH))
+    show(200, opening(0.57, 0.5))
+    return did
+  }
+  assert.deepEqual(pinch(), ['hover', 'press', 'drag', 'release', 'hover'])
+  slack = 0.08
+  assert.deepEqual(pinch(), ['hover', 'press', 'release', 'hover'])
+})
+
+test('a thumb that is always near the finger does not hold the pointer back', () => {
+  const near = { ...POINT, gap: 0.5 }
+  show(1500, at(0.3, 0.5, near))
+  show(300, from(0.3, 0.35, near))
+  show(300, at(0.35, 0.5, near))
+  assert.ok(Math.abs(control.tracks[0]!.x - 350) < 5, `${control.tracks[0]!.x}`)
+})
+
+test('a hand that rests with its fingers together does not get in the way of a click', () => {
+  const rests = at(0.2, 0.9, PINCH)
+  show(1500, rests)
+  show(800, rests, at(0.6, 0.5, POINT))
+  assert.equal(control.doing, 'point')
+  show(200, rests, at(0.6, 0.5, PINCH))
+  assert.equal(control.doing, 'pinch')
+  assert.equal(Math.round(pressed), 600)
+  show(300, rests, at(0.6, 0.5, POINT))
+  assert.deepEqual(did, ['hover', 'press', 'release', 'hover'])
+})
+
+test('a hand that joins one that already pinches can stretch', () => {
+  show(500, at(0.4, 0.5, POINT))
+  show(1500, at(0.4, 0.5, PINCH), at(0.6, 0.5, { ...POINT, pose: 'other' }))
+  show(500, at(0.4, 0.5, PINCH), from(0.6, 0.9, PINCH))
+  assert.equal(control.doing, 'stretch')
+  assert.ok(pulled.at(-1)! > 1.8, `${pulled.at(-1)}`)
 })
 
 test('a hand that never pointed does nothing, whatever it looks like', () => {

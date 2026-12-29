@@ -8,8 +8,8 @@ export interface Acts {
   hover: (at: Place) => void
   /** Nobody points any more. */
   leave: () => void
-  /** Thumb and finger came together. */
-  press: (at: Place) => void
+  /** Thumb and finger came together. Returns how far the hand can move and still mean a click, as a share of the screen. */
+  press: (at: Place) => number
   /** They move while they are together. Not called for the trembling of a hand that only clicks. */
   drag: (at: Place) => void
   /** They let go. `clean` is false when it was cut short, so nothing should come of it. */
@@ -31,6 +31,8 @@ export type Doing = 'point' | 'pinch' | 'move' | 'stretch' | Sign | null
 export interface Track extends Place {
   /** Where the camera last saw it. The hand on screen glides there. */
   to: Place
+  /** How far the hand on screen stays from there. While it pinches, it goes on from what it pointed at. */
+  shift: Place
   pose: Pose
   /** When it took on this pose or began to pinch, and where. */
   since: number
@@ -46,6 +48,8 @@ export interface Track extends Place {
   met: number
   /** 0 when open to 1 when thumb and finger touch. */
   grip: number
+  /** The grip of this hand while it only points. Not everyone holds their thumb far away. */
+  ease: number
   /** Did its job, and has to let go before it can start on something else. */
   spent: boolean
   /** 0 to 1, how long a thumb or palm has been held up. */
@@ -68,8 +72,13 @@ const HOLD = 750
 const SAME = 0.08
 /** How far a hand can wander while it holds a sign, as a share of the screen. */
 const STILL = 0.09
-/** CSS pixels a pinching hand can move and still mean a click. */
-const SLACK = 24
+/** A grip this far above its ease means the fingers are closing. It then takes this many seconds before that is its new ease. */
+const CLOSING = 0.2
+const SETTLES = 1.5
+/** While the fingers close the hand on screen stays where it is, unless the real one goes further than this, as a share of the screen. */
+const LEASH = 0.08
+/** Milliseconds between two hands that start to pinch together. */
+const TOGETHER = 700
 
 const between = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -90,6 +99,7 @@ export class HandControl {
   private looked = 0
   private pressing = false
   private moved = false
+  private slack = 0
   private began: Place = { x: 0, y: 0 }
   /** How far apart two pinching hands are, and were at the start. */
   private span: { now: number; first: number } | null = null
@@ -117,7 +127,7 @@ export class HandControl {
       let track = near && between(near.to, to) < this.width * 0.35 ? near : undefined
       if (track) free.splice(free.indexOf(track), 1)
       else {
-        track = { ...to, to, pose: 'other', since: now, from: to, seen: now, sure: now, live: false, pinched: false, touches: false, met: now, grip: 0, spent: false, held: 0 }
+        track = { ...to, to, shift: { x: 0, y: 0 }, pose: 'other', since: now, from: to, seen: now, sure: now, live: false, pinched: false, touches: false, met: now, grip: 0, ease: 1, spent: false, held: 0 }
         this.tracks.push(track)
       }
       this.follow(track, hand, to, now)
@@ -128,15 +138,16 @@ export class HandControl {
   }
 
   private follow(track: Track, hand: Reading, to: Place, now: number) {
+    track.grip = Math.min(1, Math.max(0, (0.75 - hand.gap) / (0.75 - TOUCH)))
+    track.ease = Math.min(track.grip, track.ease + (now - track.seen) / 1000 / SETTLES)
     track.to = to
     track.seen = now
-    track.grip = Math.min(1, Math.max(0, (0.75 - hand.gap) / (0.75 - TOUCH)))
-    const touches = hand.gap < TOUCH && !hand.curled && hand.pose !== 'thumb'
+    const touches = hand.gap < (track.touches ? APART : TOUCH) && !hand.curled && hand.pose !== 'thumb'
     if (touches && !track.touches) track.met = now
     track.touches = touches
     // A pinch looks like all kinds of things to the model, so while it lasts only the fingers count.
     if (track.pinched) {
-      if (hand.gap > APART || hand.curled) track.pinched = track.spent = false
+      if (hand.gap > APART || hand.curled) Object.assign(track, { pinched: false, spent: false, shift: { x: 0, y: 0 } })
       return
     }
     if (hand.pose === track.pose) track.sure = now
@@ -147,29 +158,34 @@ export class HandControl {
 
   /** Decides which touches are a pinch. */
   private join(now: number) {
-    const touching = this.tracks.filter(track => track.touches)
     // A hand that comes into view can look like anything for a picture or two.
-    const sure = touching.filter(track => track.live || now - track.met > DOUBT)
-    // Once one hand points, the other may join in without pointing first.
-    if (this.tracks.some(track => track.live)) for (const track of sure) this.pinch(track).live = true
-    // Nobody does this with both hands by accident. They can stretch, but not click.
-    else if (sure.length === 2) for (const track of sure) this.pinch(track)
+    const sure = this.tracks.filter(track => track.touches && (track.live || now - track.met > DOUBT))
+    for (const track of sure) {
+      const other = sure.find(another => another !== track)
+      // Without pointing first a hand can stretch, but not click. In a hand that rests on
+      // your desk or holds a cup the fingers touch as well, but they did so long before.
+      if (!track.live && !(other && track.met > other.met - TOGETHER)) continue
+      this.pinch(track)
+      track.live ||= !!other?.live
+    }
   }
 
   private pinch(track: Track) {
-    // Fingers that close can pull the hand along. It is about what you saw when you began.
-    if (!track.pinched) Object.assign(track, { pinched: true, from: { x: track.x, y: track.y } })
-    return track
+    if (track.pinched) return
+    const { x, y, to, live } = track
+    Object.assign(track, { pinched: true, from: { x, y }, shift: live ? { x: x - to.x, y: y - to.y } : track.shift })
   }
 
   tick(delta: number, now: number) {
     for (const track of this.tracks) {
+      const to = { x: track.to.x + track.shift.x, y: track.to.y + track.shift.y }
+      const distance = between(track, to)
+      // Fingers that close pull the hand along. It is about where it was before they did.
+      if (!track.pinched && track.grip - track.ease > CLOSING && distance < this.width * LEASH) continue
       // Follows a real movement at once, and irons out the trembling of a hand that aims.
-      const distance = between(track, track.to)
-      const steady = track.grip > 0.6 && !track.pinched ? 0.4 : 1
-      const step = Math.min(1, delta * (4 + distance * 0.4) * steady)
-      track.x += (track.to.x - track.x) * step
-      track.y += (track.to.y - track.y) * step
+      const step = Math.min(1, delta * (4 + distance * 0.4))
+      track.x += (to.x - track.x) * step
+      track.y += (to.y - track.y) * step
     }
     // On a slow machine the next picture can be late. That does not mean the hand is not there.
     this.tracks = this.tracks.filter(({ seen }) => this.looked - seen <= PATIENCE && now - seen <= BLIND)
@@ -203,7 +219,7 @@ export class HandControl {
       if (!this.tracks.includes(this.lead!)) this.letGo(false)
       else if (!this.lead!.pinched) this.letGo(true)
       else {
-        this.moved ||= between(this.lead!, this.began) > SLACK
+        this.moved ||= between(this.lead!, this.began) > this.width * this.slack
         if (this.moved) this.acts.drag({ x: this.lead!.x, y: this.lead!.y })
         return
       }
@@ -220,7 +236,7 @@ export class HandControl {
     this.pressing = true
     this.moved = false
     this.began = at
-    this.acts.press(at)
+    this.slack = this.acts.press(at)
   }
 
   private letGo(clean: boolean) {
