@@ -41,6 +41,16 @@ export interface WalkNote extends DiffSpot {
   text: string
 }
 
+/** Where a pull request lives. */
+export type Host = 'github' | 'azure'
+
+/**
+ * How a review ends: as a draft you still submit yourself, approved, or waiting for
+ * the author. Every host has its own way of saying that, and a draft only exists on GitHub.
+ */
+export const ENDINGS = ['draft', 'approve', 'wait'] as const
+export type Ending = (typeof ENDINGS)[number]
+
 /** A set of changes to go through together, part by part. */
 export interface Walk {
   id: string
@@ -48,8 +58,8 @@ export interface Walk {
   name: string
   isDemo: boolean
   project?: string
-  /** The pull request it is about. `github` is true when comments can be sent there. */
-  pull?: { number: number; title: string; url: string; github: boolean }
+  /** The pull request it is about. `canSend` is true when you are logged in there, `own` when you cannot judge it because it is yours. */
+  pull?: { number: number; title: string; url: string; host: Host; canSend: boolean; own?: boolean }
   /** True when this is what the project folder holds now, so Mimo can change it. */
   live: boolean
   files: number
@@ -59,7 +69,7 @@ export interface Walk {
   notes: WalkNote[]
 }
 
-/** A comment on its way to GitHub. */
+/** A comment on its way to the pull request. */
 export interface OutgoingComment extends DiffSpot {
   text: string
 }
@@ -70,6 +80,7 @@ export interface Progress {
   fresh: Record<number, string[]>
   shown: boolean
   sent?: string
+  ending?: Ending
   comments: ReviewComment[]
   /** The conversation it came from, so Mimo still knows what it read. */
   session?: string

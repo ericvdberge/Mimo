@@ -3,7 +3,7 @@ import { parseUnifiedDiff, spotOf } from '#shared/diff'
 import type { PartUpdate } from '#shared/companion'
 import type { Focus, SavedWalk, Scene, Walk, WalkNote, WalkPart } from '#shared/review'
 import { carryOver, type ChangedFile, type Claim, clip, divide, type Division, fillGaps, isChange, linesOf, partsIn, patchOf, readChanges } from './division'
-import { findPullRequest, mainBranch, type PullRequest } from './github'
+import { findPullRequest, mainBranch, type PullRequest } from './pulls'
 import type { Project } from './project'
 import { readReview, saveReview } from './reviews'
 
@@ -192,7 +192,7 @@ export function startWalk(project: Project, projectId: string, reading: Reading,
     name,
     isDemo: false,
     project: projectId,
-    pull: pull && { number: pull.number, title: pull.title, url: pull.url, github: pull.github },
+    pull: pull && { number: pull.number, title: pull.title, url: pull.url, host: pull.host, canSend: pull.canSend, own: pull.own },
     live,
     files: files.length,
     before: fit(plan.before),

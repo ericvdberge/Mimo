@@ -366,7 +366,7 @@ index 5cf98e4..b8e7310 100644
 const WALK: Omit<Walk, 'id'> = {
   name: 'PR 12',
   isDemo: true,
-  pull: { number: 12, title: 'Hold to water', url: '', github: false },
+  pull: { number: 12, title: 'Hold to water', url: '', host: 'github', canSend: false },
   live: true,
   files: 9,
   before: {

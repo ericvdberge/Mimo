@@ -1,5 +1,5 @@
 import type { Artifact, GitDiffArtifact, PartRef, ReviewArtifact, ReviewComment } from '#shared/artifact'
-import type { OutgoingComment, SavedWalk, Walk } from '#shared/review'
+import type { Ending, OutgoingComment, SavedWalk, Walk } from '#shared/review'
 
 /** Going through changes together: the story, the overview, part by part, and what is left at the end. */
 export function useWalk() {
@@ -39,8 +39,8 @@ export function useWalk() {
     if (!progress.shown) return present(storyOf(walk))
     const isThrough = progress.seen.length === walk.parts.length
     if (isThrough) artifacts.add(partsOf(walk))
-    // With nothing left to do or to send, it can stay in its drawer.
-    if (isThrough && (progress.sent || progress.comments.every(({ status }) => status === 'fixed'))) return
+    // With nothing left to do, to send or to decide, it can stay in its drawer.
+    if (isThrough && (progress.sent || (!walk.pull?.canSend && progress.comments.every(({ status }) => status === 'fixed')))) return
     say(phrases.value.whereWeWere)
     return isThrough ? showRest(walk.id) : showParts(walk.id)
   }
@@ -112,12 +112,12 @@ export function useWalk() {
     return present(rest ?? { id: `comments-${id}`, type: 'review', title: phrases.value.ui.whatIsLeft, ...labels(walk), data: { comments: [], walk: id } })
   }
 
-  /** What would be on GitHub: the remark itself, without what you and Mimo said about it afterwards. */
+  /** What the author gets to see: the remark itself, without what you and Mimo said about it afterwards. */
   const toSend = ({ file, line, removed, code, above, title, messages }: ReviewComment): OutgoingComment =>
     ({ file, line, removed, code, above, text: [title && `**${title}**`, messages[0]!.text].filter(Boolean).join('\n\n') })
 
-  /** Puts comments on GitHub as a draft. Throws with what GitHub said if it did not work. */
-  async function send(id: string, comments: ReviewComment[]) {
+  /** Ends the review at the pull request, comments included. Throws with what was said there if it did not work. */
+  async function send(id: string, ending: Ending, comments: ReviewComment[]) {
     const walk = store.walks[id]
     if (!walk) return
     if (walk.isDemo) {
@@ -127,13 +127,16 @@ export function useWalk() {
     const response = await fetch(`/api/walks/${id}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ comments: comments.map(toSend) }),
+      body: JSON.stringify({ ending, comments: comments.map(toSend), note: phrases.value.waitNote }),
     })
-    const answer = await response.json().catch(() => ({})) as { url?: string; message?: string }
-    if (!response.ok || !answer.url) throw new Error(answer.message || response.statusText)
+    const answer = await response.json().catch(() => ({})) as { url?: string; message?: string; data?: { placed: number; moved: boolean } }
+    // Some may have arrived before it went wrong. Those should not go twice.
+    for (const comment of comments.slice(0, response.ok ? undefined : answer.data?.placed ?? 0)) comment.sent = true
+    if (answer.data?.moved) throw new Error(phrases.value.movedOn)
+    if (!response.ok || !answer.url) throw new Error(phrases.value.notSent(walk.pull!.host, answer.message || response.statusText))
     walk.sent = answer.url
-    for (const comment of comments) comment.sent = true
-    say(phrases.value.sent)
+    walk.ending = ending
+    say(phrases.value.ended[ending])
     if (!workspace.busy) setState('SUCCESS')
   }
 

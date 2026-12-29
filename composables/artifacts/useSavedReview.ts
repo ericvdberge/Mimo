@@ -13,8 +13,8 @@ export function useSavedReview() {
     if (!project || !walk) return null
     const rest = artifacts.byId.get(`comments-${walk.id}`)
     if (!rest && !artifacts.byId.has(`story-${walk.id}`) && !artifacts.byId.has(`parts-${walk.id}`)) return { project, walk: walk.id, body: null }
-    const { seen, fresh, shown, sent } = walk
-    const progress: Progress = { seen, fresh, shown, sent, comments: rest?.type === 'review' ? rest.data.comments : [], session: walks.sessions[project] }
+    const { seen, fresh, shown, sent, ending } = walk
+    const progress: Progress = { seen, fresh, shown, sent, ending, comments: rest?.type === 'review' ? rest.data.comments : [], session: walks.sessions[project] }
     return { project, walk: walk.id, body: JSON.stringify({ walk: walk.id, progress }) }
   })
 

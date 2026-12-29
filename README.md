@@ -86,9 +86,9 @@ composables/                the language and workspace store, and per part its u
   companion/                the conversation, with Claude and the sample data behind it, projects, microphone and speaker
 shared/                     what page and server both use: types, phrases, diffs, voice settings
 server/
-  api/                      status, conversation, questions, projects, reviews to GitHub, speech and media
-  utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
-tests/                      the diffs, dividing them into parts, gestures, commands that never end, letting Mimo do everything, and whose voice it is
+  api/                      status, conversation, questions, projects, finishing reviews, speech and media
+  utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub and Azure DevOps, the browser and the window you share, the voice models
+tests/                      the diffs, dividing them into parts, finishing a review, gestures, commands that never end, letting Mimo do everything, and whose voice it is
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
@@ -142,7 +142,7 @@ From then on Mimo runs every command, works on every site and reaches files outs
 
 - Commands have the rights of the terminal you started Mimo in. If they need administrator rights, on Windows for instance, open that terminal as administrator and run `npm run dev` there. That goes for every time you start Mimo, and only then: `allow-all` does not raise any rights by itself.
 - Nobody reads a command before it runs any more. That includes one that a pull request, a web page or a file in the project talked Mimo into, and it runs with your logins. So use this only with projects and pull requests you trust, and preferably not as administrator.
-- Some things stay as they are: a command still stops after five minutes, Mimo does not see a page where a password is filled in, a review only goes to GitHub when you press the button, and changes that are not in your folder can only be talked about.
+- Some things stay as they are: a command still stops after five minutes, Mimo does not see a page where a password is filled in, a review only goes to the author when you press the button, and changes that are not in your folder can only be talked about.
 
 ### Your test environment, with your login
 
@@ -169,7 +169,7 @@ Click a line number in a diff and write what should be different. Your comment j
 - **Stop** holds the queue, and so does an error. Press **Continue** in the panel to go on.
 - **See all** hands you the whole list, which also lives in the middle drawer.
 
-Every comment is a request that is billed, like a message. Comments are not kept when you reload the page, except those in a review. They stay on this machine, unless you send them to GitHub at the end of a review.
+Every comment is a request that is billed, like a message. Comments are not kept when you reload the page, except those in a review. They stay on this machine, unless you send them along at the end of a review.
 
 ### Going through a pull request together
 
@@ -179,11 +179,22 @@ Ask Mimo to review a pull request by number, or the branch you are on. A list of
 2. **The overview.** The changes as a handful of parts, each one thing that works differently now, from the screen down to the server. Every part says whether to read it closely, walk through it or skim it, and where Mimo found something.
 3. **One part at a time.** You only see the lines that belong to it, with Mimo’s notes at the lines. New lines of other parts can stand around them in grey. Leave comments as usual: Mimo takes them one by one, and lines that come in while you look light up. **Just note it** keeps a comment without asking Mimo to do anything.
 4. **Seen** ticks the part off and brings you back to the overview. If a fix changes a part you had ticked off, it asks you to look again.
-5. **What’s left** lists what is still open. Leave out what you do not agree with, and send the rest to GitHub. It arrives as a draft review that only you can see, until you submit it there.
+5. **What’s left** lists what is still open. Leave out what you do not agree with, and finish with **Approve** or **Wait for author**. The rest goes along as comments at their lines.
 
 Mimo divides by line, not by file: a file that serves three purposes shows up in three parts. The server makes sure that every changed line is in exactly one part, so nothing goes unseen. What Mimo left out goes along with the rest of its file, or gets a part of its own at the end. It also builds the diff of each part itself. Lock files and other generated files count as one block, with nothing to read.
 
-- Pull requests come from GitHub through the [GitHub CLI](https://cli.github.com), with the account that is logged in on this machine. Without it, Mimo can still get one with git, but without its title and without sending anything back.
+- Mimo sees from the remote of the project whether it is on GitHub or Azure DevOps, and finishes the review the way it goes there:
+
+  | | GitHub | Azure DevOps |
+  | --- | --- | --- |
+  | **Approve** | an approving review | the vote *Approved* |
+  | **Wait for author** | a review that requests changes | the vote *Waiting for author* |
+  | **As a draft** | only you see it, until you submit it there | does not exist |
+  | Logged in with | the [GitHub CLI](https://cli.github.com), `gh auth login` | the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), `az login`, or a token as `AZURE_DEVOPS_EXT_PAT` in `.env` |
+
+- Without that login, Mimo can still get a pull request with git, but without its title and without sending anything back.
+- Approving is about the version you read. If the author added something since, Mimo does not approve it, and you can ask for a new review. What Mimo fixed in your folder is not in the pull request until you commit and push it.
+- GitHub does not let you approve your own pull request, so there you can only send a draft. An Azure DevOps Server of your own is not supported, only dev.azure.com and visualstudio.com.
 - Your folder stays as it is. If it holds the pull request, Mimo can fix things in it. If it holds something else, Mimo can only talk about the changes. Check out the branch first if you want it to change them.
 - Fixes stay uncommitted, like everything else Mimo does.
 - Reloading the page brings back the last review of a project: the parts you have seen, your comments and the conversation. It is in `.data/reviews`, with the code it is about, until you throw it out of the drawers or start another one. Comments that were in line wait for **Continue**.
@@ -198,7 +209,7 @@ It expects a project that uses Git, Vite and Vitest. For other tools, add an `at
 
 If the app is already running and the tool refuses to start it twice, Mimo uses the one that runs.
 
-**Safety.** Commands that do more than look only run after your yes, unless a skill of the project allows them or you [let Mimo do everything](#without-being-asked). An approved command can do whatever you can do on this machine, also outside the project and on the web, so read it first. Without that setting, it only works on sites you agreed to in the browser, and Claude’s other tools stay inside the project. For a review, the app itself runs git and the GitHub CLI: it reads the pull request, and only sends something when you press the button. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
+**Safety.** Commands that do more than look only run after your yes, unless a skill of the project allows them or you [let Mimo do everything](#without-being-asked). An approved command can do whatever you can do on this machine, also outside the project and on the web, so read it first. Without that setting, it only works on sites you agreed to in the browser, and Claude’s other tools stay inside the project. For a review, the app itself runs git and the GitHub or Azure CLI: it reads the pull request, and only sends something when you press the button. It only works in folders you opened yourself, and your whole home folder is not one of them. Changes stay uncommitted so you can check them first. Running the tests or the app does run the project's own code, with the changes in it, so only point it at projects you trust. The server answers only to pages opened on this same machine; it is not made to be put online.
 
 ## The voice
 

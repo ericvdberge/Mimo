@@ -35,7 +35,7 @@ function reply(text: string) {
       <div class="min-w-0 flex-1"><slot /></div>
       <span class="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] leading-normal transition-colors duration-300" :class="STATUS_LOOK[comment.status]">
         <span v-if="comment.status === 'working'" class="busy size-1.5 rounded-full bg-violet" aria-hidden="true" />
-        {{ comment.sent && comment.status === 'open' ? phrases.ui.onGitHub : phrases.ui.status[comment.status] }}
+        {{ comment.sent && comment.status === 'open' ? phrases.ui.sent : phrases.ui.status[comment.status] }}
       </span>
     </div>
     <slot name="code" />

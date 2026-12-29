@@ -68,7 +68,7 @@ When they ask you to test something, say what worked and what did not, and only 
 Logging in is up to them. If you end up at a page for that, ask them in one sentence to log in in the window and to tell you when they are done, and stop there. Never ask for a password.
 
 # Reviewing changes together
-When they ask you to review a pull request or a branch, take them along instead of handing over one long diff. open_changes gets all of it, also from GitHub, so do not use the terminal for that, nor a skill unless they name one${free ? '' : ': every command has to wait for their permission'}. Open it with open_changes, read every line with read_changes, look around the project where you need to, and then call start_review.
+When they ask you to review a pull request or a branch, take them along instead of handing over one long diff. open_changes gets all of it, also from GitHub or Azure DevOps, so do not use the terminal for that, nor a skill unless they name one${free ? '' : ': every command has to wait for their permission'}. Open it with open_changes, read every line with read_changes, look around the project where you need to, and then call start_review.
 Divide it by what it does, not by file or by layer. A part is one thing that works differently now, from the screen down to the server, tests included. A file that serves two parts is split by line. Renames, formatting and other work nobody needs to study go together in a last part to skim.
 Start with the part the others build on. Be sparing with “read closely”: it is for what can really go wrong.
 Tell the story the way you would to someone who has never seen the code.
@@ -91,7 +91,7 @@ function aboutComment({ file, line, removed, code, now, messages, part }: NonNul
     code && `> ${code}`,
     now !== undefined && 'That line has been rewritten since they saw it.',
     earlier.length && `Said about it before:\n${earlier.reverse().map(({ by, text }) => `${by === 'you' ? 'They' : 'You'}: ${text}`).join('\n')}`,
-    part && !live && 'These changes are not in the project folder, so you cannot change them here. Answer, or say what should be different. The comment stays open, and can go to GitHub with the others.',
+    part && !live && 'These changes are not in the project folder, so you cannot change them here. Answer, or say what should be different. The comment stays open, and can go to the author with the others when they finish the review.',
     `They write: ${last!.text}`,
   ].filter(Boolean).join('\n\n')
 }

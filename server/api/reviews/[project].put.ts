@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Progress } from '#shared/review'
+import { ENDINGS, type Progress } from '#shared/review'
 
 const Body = z.object({
   walk: z.string().uuid(),
@@ -8,6 +8,7 @@ const Body = z.object({
     fresh: z.record(z.string(), z.array(z.string())),
     shown: z.boolean(),
     sent: z.string().optional(),
+    ending: z.enum(ENDINGS).optional(),
     session: z.string().uuid().optional(),
     comments: z.array(z.looseObject({ id: z.string(), file: z.string(), line: z.number().int(), status: z.enum(['open', 'queued', 'working', 'fixed']), messages: z.array(z.object({ by: z.enum(['you', 'mimo']), text: z.string() })) })),
   }),
