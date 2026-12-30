@@ -178,7 +178,7 @@ A markdown file opens as a page: the whole file, with tables, lists and pictures
 
 - Comments go on the lines, and so do lines that were taken out. If Mimo noted something in a file, it opens on its lines.
 - If the file has moved on since the diff was made, you see only the text around the changes.
-- Pictures from the project are shown. Those from the web become a link, because loading them would tell someone else that you are reading.
+- Pictures from the project are shown. Of those from the web you only see the description, because loading them would tell someone else that you are reading.
 - Scripts, styles and forms inside the markdown are left out.
 
 ### Going through a pull request together
