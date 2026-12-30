@@ -41,7 +41,7 @@ export function useWalk() {
     const isThrough = progress.seen.length === walk.parts.length
     if (isThrough) artifacts.add(partsOf(walk))
     // With nothing left to do or to decide, it can stay in its drawer.
-    if (isThrough && (progress.ending || progress.sent || (!walk.pull && progress.comments.every(({ status }) => status === 'fixed')))) return
+    if (isThrough && (progress.ending || progress.sent)) return
     say(phrases.value.whereWeWere)
     return isThrough ? showRest(walk.id) : showParts(walk.id)
   }

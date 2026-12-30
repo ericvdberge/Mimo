@@ -185,6 +185,7 @@ Mimo divides by line, not by file: a file that serves three purposes shows up in
 
 - Pull requests come from GitHub through the [GitHub CLI](https://cli.github.com), with the account that is logged in on this machine. Without it, Mimo can still get one with git, but without its title. If the pull requests are somewhere else, Mimo finds out from the project how to get them.
 - Finishing works wherever the project can do it. Mimo knows nothing about any platform by itself: Claude looks at the skills of the project, then at what its documents say, then at the git remote and the tools you are logged in to, and otherwise uses the browser you share. So “waiting for author” can be “request changes” somewhere else. To have it go your way every time, describe it in a skill in `.claude/skills` of the project.
+- If you reviewed a branch, Mimo first finds the pull request it belongs to. If it is not sure which one that is, it changes nothing and says so.
 - Afterwards Mimo looks the pull request up again, and only says it is done if your verdict is there. If something is in the way, you hear what. It is asked not to approve if the author added something since you read it.
 - What Mimo fixed in your folder is not in the pull request until you commit and push it.
 - Your folder stays as it is. If it holds the pull request, Mimo can fix things in it. If it holds something else, Mimo can only talk about the changes. Check out the branch first if you want it to change them.

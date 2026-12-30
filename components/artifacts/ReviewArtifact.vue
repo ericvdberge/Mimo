@@ -53,7 +53,7 @@ const hint = computed(() => {
       <li v-if="walk && !comments.length" class="grid h-full place-items-center text-[14px] text-soft">{{ phrases.ui.nothingLeft }}</li>
     </ol>
 
-    <div v-if="walk?.pull" class="flex flex-col gap-2 px-3 pb-1 text-[13px] text-soft">
+    <div v-if="walk" class="flex flex-col gap-2 px-3 pb-1 text-[13px] text-soft">
       <p v-if="walk.problem" class="scroll-quiet max-h-14 overflow-y-auto text-rose" role="alert">{{ walk.problem }}</p>
       <p v-else>{{ hint }}</p>
       <div class="flex flex-wrap items-center justify-end gap-2">

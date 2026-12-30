@@ -163,8 +163,8 @@ export async function runTurn(turn: Turn, project: Project, report: (event: Comp
   const live = !turn.comment?.part || (!!walk && await isLive(walk))
   const comment = turn.comment && { ...turn.comment, ...pending.get(turn.comment.id)! }
   const ended = turn.finish && findWalk(turn.finish.walk)
-  if (turn.finish && !ended?.pull) throw new Error('That review is not open any more')
-  const finishing = turn.finish && ended ? { walk: turn.finish.walk, ending: turn.finish.ending, pull: ended.pull!, head: ended.head, comments: await placeComments(ended, turn.finish.comments) } : undefined
+  if (turn.finish && !ended) throw new Error('That review is not open any more')
+  const finishing = turn.finish && ended ? { walk: turn.finish.walk, ending: turn.finish.ending, name: ended.name, pull: ended.pull, head: ended.head, comments: await placeComments(ended, turn.finish.comments) } : undefined
   const emit = (event: CompanionEvent) => {
     if (event.type === 'comment') pending.delete(event.id)
     report(event)

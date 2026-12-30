@@ -272,14 +272,14 @@ export function createStageTools({ project, projectId, language, journal, sites,
         return text(`It is in their hands. They see the story first, then the ${ready.parts.length} parts, with your ${ready.notes.length} notes at the lines. From here they go on by themselves.${adjusted.length ? `\n\nThis was not quite right in your division, and has been put right. Do not hand it over again:\n${adjusted.map(it => `- ${it}`).join('\n')}` : ''}`)
       })),
 
-      tool('finish_review', 'Gets what goes along when they want to finish the review you did together: which pull request, and what is still open. Only when they asked for it in their own words.', {
+      tool('finish_review', 'Gets what goes along when they want to finish the review you did together: what they reviewed, and what is still open. Only when they asked for it in their own words.', {
         ending: z.enum(ENDINGS).describe('approve, or wait when it is up to the author now.'),
       }, attempt(async ({ ending }) => {
         const saved = lastWalk(project, projectId)
         const open = saved && findWalk(saved.walk.id)
-        if (!open?.pull) throw new Error('There is no review of a pull request here that can be finished.')
+        if (!open) throw new Error('There is no review here that can be finished.')
         takesLong()
-        closing = { walk: open.walk.id, ending, pull: open.pull, head: open.head, comments: await placeComments(open, outgoing(saved!.progress?.comments ?? [])) }
+        closing = { walk: open.walk.id, ending, name: open.name, pull: open.pull, head: open.head, comments: await placeComments(open, outgoing(saved!.progress?.comments ?? [])) }
         return text(aboutFinishing(closing))
       })),
 
