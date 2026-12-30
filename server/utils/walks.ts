@@ -38,7 +38,12 @@ const readings = new WeakMap<Project, Reading>()
 /** Everything handed over since the app started, by id. */
 const walks = new Map<string, OpenWalk>()
 
-export const readingIn = (project: Project) => readings.get(project)
+/** What Claude is reading now. */
+export function openReading(project: Project) {
+  const reading = readings.get(project)
+  if (!reading) throw new Error('No changes are open. Start with open_changes.')
+  return reading
+}
 export const findWalk = (id: string) => walks.get(id)
 
 const headOf = async (project: Project) => (await project.git('rev-parse', 'HEAD')).trim()

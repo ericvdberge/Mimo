@@ -1,3 +1,6 @@
+import { runTurn } from '../../agents/run'
+import { Turn } from '../../agents/turn'
+
 /** Starts a turn and streams it. The turn goes on when the page is gone, until it is stopped or nobody comes back. */
 export default defineEventHandler(async (event) => {
   if (useRuntimeConfig().companion !== 'claude') throw createError({ statusCode: 503, statusMessage: 'No companion is connected' })

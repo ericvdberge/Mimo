@@ -1,6 +1,6 @@
 import type { Ending } from './review'
 
-/** The words of the interface and everything Mimo says without a model behind it. */
+/** The words of the interface and everything Mimo says without a model behind it. What a tool says is with that tool. */
 const en = {
   greeting: 'Hi, I’m Mimo. What are we making?',
   placeholder: 'Tell Mimo what you need',
@@ -34,35 +34,11 @@ const en = {
     Skill: () => 'Reading how that goes in this project',
     look: () => 'Looking around the project',
     retry: () => 'Claude isn’t answering. Trying again',
-    run_tests: () => 'Running the tests',
-    take_screenshot: () => 'Looking at the app',
-    record_video: () => 'Filming',
-    open_preview: () => 'Getting the app ready',
-    use_browser: () => 'Working in the browser',
-    show_changes: () => 'Collecting the changes',
-    show_activity: () => 'Going back over my notes',
-    answer_comment: () => 'Answering your comment',
-    finish_review: () => 'Finishing the review',
-    review_finished: () => 'Finishing the review',
-    open_changes: () => 'Getting the changes',
-    read_changes: () => 'Reading all the changes',
-    read_whole_file: () => 'Reading on in a file',
-    start_review: () => 'Working out what belongs together',
   },
   done: {
     Edit: (it: string) => `Changed ${it}`,
     Write: (it: string) => `Wrote ${it}`,
     Bash: () => 'Ran a command',
-    run_tests: () => 'Ran the tests',
-    take_screenshot: () => 'Took a screenshot',
-    record_video: () => 'Filmed the app',
-    open_preview: () => 'Opened the app',
-    use_browser: () => 'Worked in the browser',
-    show_changes: () => 'Showed the changes',
-    fix_comment: () => 'Fixed your comment',
-    answer_comment: () => 'Answered your comment',
-    review_finished: () => 'Finished the review',
-    start_review: (it: string) => `Divided ${it} into parts`,
   },
   ui: {
     settings: 'Settings',
@@ -249,35 +225,11 @@ const nl: typeof en = {
     Skill: () => 'Lezen hoe dat gaat in dit project',
     look: () => 'Rondkijken in het project',
     retry: () => 'Claude antwoordt niet. Ik probeer het nog eens',
-    run_tests: () => 'De tests draaien',
-    take_screenshot: () => 'Naar de app kijken',
-    record_video: () => 'Filmen',
-    open_preview: () => 'De app klaarzetten',
-    use_browser: () => 'Bezig in de browser',
-    show_changes: () => 'De wijzigingen verzamelen',
-    show_activity: () => 'Mijn notities doorlopen',
-    answer_comment: () => 'Je opmerking beantwoorden',
-    finish_review: () => 'De review afronden',
-    review_finished: () => 'De review afronden',
-    open_changes: () => 'De wijzigingen ophalen',
-    read_changes: () => 'Alle wijzigingen lezen',
-    read_whole_file: () => 'Verder lezen in een bestand',
-    start_review: () => 'Uitzoeken wat bij elkaar hoort',
   },
   done: {
     Edit: it => `${it} aangepast`,
     Write: it => `${it} geschreven`,
     Bash: () => 'Commando uitgevoerd',
-    run_tests: () => 'Tests gedraaid',
-    take_screenshot: () => 'Screenshot gemaakt',
-    record_video: () => 'App gefilmd',
-    open_preview: () => 'App geopend',
-    use_browser: () => 'In de browser gewerkt',
-    show_changes: () => 'Wijzigingen laten zien',
-    fix_comment: () => 'Je opmerking opgelost',
-    answer_comment: () => 'Je opmerking beantwoord',
-    review_finished: () => 'De review afgerond',
-    start_review: it => `${it} in onderdelen verdeeld`,
   },
   ui: {
     settings: 'Instellingen',
@@ -432,6 +384,11 @@ const nl: typeof en = {
 }
 
 const PHRASES = { en, nl }
+
+/** The same words in every language there is. */
+export type Words = Record<keyof typeof PHRASES, string>
+/** English for whoever speaks something else. */
+export const wordsIn = (language: string, words: Words) => words[language as keyof Words] ?? words.en
 
 /** Mimo's own lines in the closest language it knows. */
 export const phrasesFor = (language: string) => PHRASES[language as keyof typeof PHRASES] ?? en

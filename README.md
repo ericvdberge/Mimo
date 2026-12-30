@@ -87,7 +87,9 @@ composables/                the language and workspace store, and per part its u
 shared/                     what page and server both use: types, phrases, diffs, voice settings
 server/
   api/                      status, conversation, questions, projects, reviews, speech and media
-  utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
+  agents/                   running Claude: the request, the job, what Mimo is told and may do
+  tools/                    what Mimo can do, one file per tool
+  utils/                    the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
 tests/                      the diffs, dividing them into parts, gestures, commands that never end, letting Mimo do everything, and whose voice it is
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
@@ -103,7 +105,7 @@ Three rules hold it together:
 
 ## What Claude can do here
 
-`server/utils/agent.ts` runs Claude through the [Agent SDK](https://code.claude.com/docs/en/agent-sdk). It can read and change files inside the project, use the [terminal and the project’s own skills](#the-terminal-and-your-skills), and it has tools that put things on stage:
+`server/agents/run.ts` runs Claude through the [Agent SDK](https://code.claude.com/docs/en/agent-sdk). It can read and change files inside the project, use the [terminal and the project’s own skills](#the-terminal-and-your-skills), and it has tools that put things on stage:
 
 | Ask for | Mimo hands you |
 | --- | --- |
@@ -256,6 +258,15 @@ async function* respond(request, signal) {
   yield { type: 'present', artifact }
 }
 ```
+
+## Add a tool
+
+Mimo says what has to happen, and the project knows how. So first see whether a skill in the project will do. A tool is for what has to appear on stage, or for what only Mimo knows, such as your comments.
+
+1. Write it in a file of its own in `server/tools/`, with `defineTool`. It has a name, a description for Claude, what Mimo says while it is busy, its input, and what it does. Everything it needs is in the job it gets.
+2. Add it to the tools of Mimo in `server/agents/mimo.ts`.
+
+`server/tools/show-changes.ts` is a short one to start from. Nothing in there may be about one platform.
 
 ## Add an artifact type
 
