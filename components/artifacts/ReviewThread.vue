@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { Bot, CornerUpLeft, EyeOff, Send, Undo2, User } from '@lucide/vue'
 import type { ReviewComment, ReviewStatus } from '#shared/artifact'
+import { STATUS_ICONS } from '~/composables/artifacts/icons'
 
 /** One comment with everything said about it, and what you can do with it now. */
 const props = defineProps<{
@@ -20,6 +22,8 @@ const STATUS_LOOK: Record<ReviewStatus, string> = {
   fixed: 'bg-sage-mist text-sage',
 }
 
+const isSent = computed(() => props.comment.sent && props.comment.status === 'open')
+
 const replying = ref(false)
 const draft = ref('')
 function reply(text: string) {
@@ -34,8 +38,8 @@ function reply(text: string) {
     <div class="flex items-center gap-3">
       <div class="min-w-0 flex-1"><slot /></div>
       <span class="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] leading-normal transition-colors duration-300" :class="STATUS_LOOK[comment.status]">
-        <span v-if="comment.status === 'working'" class="busy size-1.5 rounded-full bg-violet" aria-hidden="true" />
-        {{ comment.sent && comment.status === 'open' ? phrases.ui.sent : phrases.ui.status[comment.status] }}
+        <component :is="isSent ? Send : STATUS_ICONS[comment.status]" :class="comment.status === 'working' && 'animate-spin motion-reduce:animate-none'" :size="13" :stroke-width="2.25" aria-hidden="true" />
+        {{ isSent ? phrases.ui.sent : phrases.ui.status[comment.status] }}
       </span>
     </div>
     <slot name="code" />
@@ -47,7 +51,9 @@ function reply(text: string) {
       :class="i > 0 && ['later', settled && 'here']"
       :style="{ animationDelay: `${delay ?? 0}ms` }"
     >
-      <span class="w-10 shrink-0 text-[13px] leading-[1.55] text-soft">{{ message.by === 'you' ? phrases.ui.you : 'Mimo' }}</span>
+      <span class="mt-px grid size-5 shrink-0 place-items-center rounded-full" :class="message.by === 'you' ? 'bg-ink/6 text-soft' : 'bg-sage-mist text-sage'" role="img" :aria-label="message.by === 'you' ? phrases.ui.you : 'Mimo'" :title="message.by === 'you' ? phrases.ui.you : 'Mimo'">
+        <component :is="message.by === 'you' ? User : Bot" :size="13" :stroke-width="2" />
+      </span>
       <span class="min-w-0 break-words whitespace-pre-line">{{ message.text }}</span>
     </p>
     <RemarkField
@@ -59,11 +65,12 @@ function reply(text: string) {
       @submit="reply"
       @cancel="replying = false"
     />
-    <div v-else-if="comment.status !== 'working'" class="mt-1 ml-9 flex gap-1 text-[13px]">
-      <button type="button" class="rounded-full px-3 py-1 text-violet transition-colors hover:bg-mist" @click="comment.status === 'queued' ? review.takeBack(comment) : (replying = true)">
+    <div v-else-if="comment.status !== 'working'" class="mt-1 ml-4 flex gap-1 text-[13px]">
+      <button type="button" class="flex items-center gap-1.5 rounded-full px-3 py-1 text-violet transition-colors hover:bg-mist" @click="comment.status === 'queued' ? review.takeBack(comment) : (replying = true)">
+        <component :is="comment.status === 'queued' ? Undo2 : CornerUpLeft" :size="14" :stroke-width="2" aria-hidden="true" />
         {{ comment.status === 'queued' ? phrases.ui.takeBack : phrases.ui.reply }}
       </button>
-      <button v-if="comment.part && comment.status === 'open'" type="button" class="rounded-full px-3 py-1 text-soft transition-colors hover:bg-ink/5 hover:text-ink" @click="review.remove(comment)">{{ phrases.ui.leaveOut }}</button>
+      <button v-if="comment.part && comment.status === 'open'" type="button" class="flex items-center gap-1.5 rounded-full px-3 py-1 text-soft transition-colors hover:bg-ink/5 hover:text-ink" @click="review.remove(comment)"><EyeOff :size="14" :stroke-width="2" aria-hidden="true" />{{ phrases.ui.leaveOut }}</button>
     </div>
   </div>
 </template>
@@ -72,9 +79,7 @@ function reply(text: string) {
 .later { opacity: 0; }
 .later.here { opacity: 1; animation: arrive 0.4s var(--ease-out-soft) both; }
 @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
-.busy { animation: breathe 1.4s ease-in-out infinite; }
-@keyframes breathe { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) {
-  .later.here, .busy { animation: none; }
+  .later.here { animation: none; }
 }
 </style>
