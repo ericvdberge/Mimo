@@ -1,6 +1,6 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -76,6 +76,20 @@ export class Project {
         else done(out)
       })
     })
+  }
+
+  /** A file as it is in the folder, or in a commit. Nothing outside the project, also not through a link. */
+  async read(path: string, commit?: string) {
+    const local = this.local(path)
+    if (!local) throw new Error('Only files inside the project are available here.')
+    if (commit) {
+      return new Promise<Buffer>((done, fail) => {
+        execFile('git', ['show', `${commit}:./${local}`], { cwd: this.root, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, timeout: 30_000 }, (error, out) => (error ? fail(error) : done(out)))
+      })
+    }
+    const inside = relative(await realpath(this.root), await realpath(join(this.root, local)))
+    if (inside.startsWith('..') || isAbsolute(inside)) throw new Error('Only files inside the project are available here.')
+    return readFile(join(this.root, local))
   }
 
   /** Everything that is not committed yet, new files included. */

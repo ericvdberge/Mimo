@@ -20,6 +20,9 @@ export interface DiffFile {
   hunks: { header: string; follows: boolean; lines: DiffLine[] }[]
 }
 
+/** Files that are written to be read as a page, not as code. */
+export const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path)
+
 /** Reads the output of `git diff`. Covers edits, additions and deletions of text files. */
 export function parseUnifiedDiff(patch: string): DiffFile[] {
   const files: DiffFile[] = []

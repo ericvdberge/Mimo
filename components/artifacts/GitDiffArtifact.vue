@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Check, Copy, Plus } from '@lucide/vue'
+import { Check, Code, Copy, Eye, Plus } from '@lucide/vue'
 import type { DiffSpot, GitDiffArtifact, ReviewComment } from '#shared/artifact'
 import type { DiffLine } from '#shared/diff'
-import { findSpot, followSpot, parseUnifiedDiff, spotOf } from '#shared/diff'
+import { findSpot, followSpot, isMarkdown, parseUnifiedDiff, spotOf } from '#shared/diff'
 import type { Stretch } from '~/composables/gestures/HandPointer'
 
 const props = defineProps<{ artifact: GitDiffArtifact; expanded: boolean; settled: boolean }>()
@@ -86,6 +86,19 @@ watch(files, () => {
   if (anchor) void nextTick(() => { box.scrollTop += (at(anchor.id) ?? anchor.y!) - anchor.y! })
 })
 
+// Markdown ------------------------------------------------------------------
+const MarkdownPreview = defineAsyncComponent(() => import('./MarkdownPreview.vue'))
+/** Which way you chose to see each file. */
+const views = reactive(new Map<string, 'page' | 'lines'>())
+/** With nothing left of a file, or nothing in it, there is no page to see. */
+const hasPage = computed(() => !!file.value && isMarkdown(file.value.path) && file.value.hunks.some(hunk => hunk.lines.some(line => line.kind !== 'remove')))
+/** Markdown opens as a page, unless there is something to read at its lines. */
+const asPage = computed(() => hasPage.value && (views.get(file.value!.path) ?? (threads.value.size ? 'lines' : 'page')) === 'page')
+function toggleView() {
+  views.set(file.value!.path, asPage.value ? 'lines' : 'page')
+  code.value?.scrollTo({ top: 0, left: 0 })
+}
+
 // One part of a walk --------------------------------------------------------
 const walks = useWalkStore()
 const { finishPart } = useWalk()
@@ -100,6 +113,7 @@ const freshCount = computed(() => fresh.value.size)
 /** Brings something in this part into view, in whichever file it is. */
 async function goTo(path: string, selector: string) {
   chosen.value = path
+  views.set(path, 'lines')
   await nextTick()
   // The file may just have been switched, which scrolls to the top first.
   await nextTick()
@@ -162,12 +176,14 @@ function onArrow(event: KeyboardEvent, step: number) {
       <p class="shrink-0 px-1 font-mono text-[12px] tabular-nums">
         <span class="text-sage">+{{ totals.added }}</span>&nbsp;<span class="text-rose">&minus;{{ totals.removed }}</span>
       </p>
+      <IconButton v-if="hasPage" size="sm" :icon="asPage ? Code : Eye" :label="asPage ? phrases.ui.asLines : phrases.ui.asPage" @click="toggleView" />
       <IconButton size="sm" :icon="copied ? Check : Copy" :label="copied ? phrases.ui.copied : phrases.ui.copy" @click="copy" />
     </div>
 
     <div ref="code" class="well scroll-quiet @container min-h-0 flex-1 overflow-auto py-2 font-mono text-[12.5px] leading-[21px]" tabindex="0" :aria-label="file?.path" @stretch="onStretch">
       <p v-if="!file" class="grid h-full place-items-center px-6 text-center font-sans text-[14px] text-soft">{{ phrases.ui.noChanges }}</p>
       <p v-else-if="emptiness" class="grid h-full place-items-center px-6 text-center font-sans text-[14px] text-balance text-soft">{{ emptiness }}</p>
+      <MarkdownPreview v-else-if="asPage" :key="file.path" :file="file" :project="artifact.project" :walk="artifact.data.part?.walk" :style="{ zoom }" />
       <div v-else class="w-max min-w-full" :style="{ zoom, '--zoom': zoom }">
         <p v-if="file.from" class="sticky left-0 w-fit px-4 pb-2 font-sans text-[13px] text-soft">{{ phrases.moved(file.from) }}</p>
         <section v-for="(hunk, h) in file.hunks" :key="h" :class="{ 'mt-3': h > 0 && !hunk.follows }">
@@ -220,7 +236,7 @@ function onArrow(event: KeyboardEvent, step: number) {
         <button v-if="freshCount" type="button" class="shrink-0 rounded-full bg-sage-mist px-3 py-1 text-sage" @click="goToFresh">{{ phrases.newLines(freshCount) }}</button>
         <button v-if="!part && list && !artifacts.panel(list.id)" type="button" class="ml-auto shrink-0 rounded-full px-3 py-1 text-violet transition-colors hover:bg-mist" @click="takeOut(list.id)">{{ phrases.ui.seeRemarks }}</button>
       </template>
-      <p v-else-if="file">{{ part ? phrases.ui.partHint : phrases.ui.remarkHint }}</p>
+      <p v-else-if="file">{{ asPage ? phrases.pageHint(file.removed, file.isNew) : part ? phrases.ui.partHint : phrases.ui.remarkHint }}</p>
       <button v-if="part" type="button" class="ml-auto flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 transition-colors" :class="seen ? 'bg-sage-mist text-sage' : 'bg-violet text-white'" :aria-pressed="seen" @click="finishPart(artifact)"><Check :size="14" :stroke-width="2.5" />{{ phrases.ui.seen }}</button>
     </div>
   </div>
