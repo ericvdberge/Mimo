@@ -89,7 +89,7 @@ shared/                     what page and server both use: types, phrases, diffs
 server/
   api/                      status, conversation, questions, projects, reviews, speech and media
   utils/                    Claude, its stage tools, the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
-tests/                      the diffs, markdown, dividing them into parts, gestures, commands that never end, letting Mimo do everything, and whose voice it is
+tests/                      the diffs, dividing them into parts, gestures, commands that never end, letting Mimo do everything, and whose voice it is
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
