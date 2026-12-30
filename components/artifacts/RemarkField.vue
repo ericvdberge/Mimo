@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Bookmark, SendHorizontal } from '@lucide/vue'
 import type { OpenNote } from '~/composables/artifacts/useNote'
 
 /** Where you write a comment or a reply. Enter puts it in the queue, Escape puts it away. */
@@ -71,8 +70,8 @@ onMounted(() => {
     />
     <div class="mt-2 flex justify-end gap-1.5">
       <button type="button" class="rounded-full px-3 py-1.5 text-[13px] text-soft transition-colors hover:bg-ink/5 hover:text-ink" @click="emit('cancel')">{{ phrases.ui.cancel }}</button>
-      <button v-if="keepable" type="button" class="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] text-violet transition-colors hover:bg-mist disabled:opacity-40" :disabled="!text.trim()" @click="emit('keep', text.trim())"><Bookmark :size="14" :stroke-width="2" aria-hidden="true" />{{ phrases.ui.keep }}</button>
-      <button type="submit" class="flex items-center gap-1.5 rounded-full bg-violet px-3.5 py-1.5 text-[13px] text-white transition-opacity disabled:opacity-40" :disabled="!text.trim()"><SendHorizontal :size="14" :stroke-width="2" aria-hidden="true" />{{ phrases.ui.enqueue }}</button>
+      <button v-if="keepable" type="button" class="rounded-full px-3 py-1.5 text-[13px] text-violet transition-colors hover:bg-mist disabled:opacity-40" :disabled="!text.trim()" @click="emit('keep', text.trim())">{{ phrases.ui.keep }}</button>
+      <button type="submit" class="rounded-full bg-violet px-3.5 py-1.5 text-[13px] text-white transition-opacity disabled:opacity-40" :disabled="!text.trim()">{{ phrases.ui.enqueue }}</button>
     </div>
   </form>
 </template>

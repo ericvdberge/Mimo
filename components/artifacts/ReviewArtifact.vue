@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { CircleCheck, ExternalLink, FileCode, LoaderCircle, MessageSquareShare, TriangleAlert } from '@lucide/vue'
+import { ExternalLink, Hourglass, LoaderCircle, ThumbsUp } from '@lucide/vue'
 import type { ReviewArtifact } from '#shared/artifact'
 import { type Ending, outgoing } from '#shared/review'
-import { ENDING_ICONS } from '~/composables/artifacts/icons'
 
 const props = defineProps<{ artifact: ReviewArtifact; expanded: boolean; settled: boolean }>()
 
@@ -24,15 +23,9 @@ const unsent = computed(() => outgoing(comments.value).length)
 /** Once you have said it, only something new is a reason to say it again. */
 const offers = (ending: Ending) => walk.value!.ending !== ending || unsent.value > 0
 const hint = computed(() => {
-  const { ending, problem } = walk.value!
-  if (problem) return { icon: TriangleAlert, text: problem }
-  if (ending && !unsent.value) return { icon: ENDING_ICONS[ending], text: phrases.value.ended[ending] }
-  return { icon: MessageSquareShare, text: phrases.value.goesAlong(unsent.value) }
+  const { ending } = walk.value!
+  return ending && !unsent.value ? phrases.value.ended[ending] : phrases.value.goesAlong(unsent.value)
 })
-const ENDING_LOOK: Record<Ending, { label: 'approve' | 'waitForAuthor'; look: string }> = {
-  wait: { label: 'waitForAuthor', look: 'bg-mist text-violet hover:bg-lavender/40' },
-  approve: { label: 'approve', look: 'bg-violet text-white hover:bg-[#604d9e]' },
-}
 </script>
 
 <template>
@@ -48,8 +41,8 @@ const ENDING_LOOK: Record<Ending, { label: 'approve' | 'waitForAuthor'; look: st
     <ol class="well scroll-quiet min-h-0 flex-1 overflow-y-auto px-3" tabindex="0" :aria-label="phrases.ui.remarks">
       <li v-for="(comment, i) in listed" :key="comment.id" class="border-line py-4 not-last:border-b">
         <ReviewThread :comment="comment" :settled="settled" :delay="250 + i * 180">
-          <button v-if="comment.part" type="button" class="-ml-2 flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[13px] text-violet transition-colors hover:bg-mist" :title="comment.file" @click="openPart(comment.part, comment.id)">
-            <FileCode class="shrink-0" :size="14" :stroke-width="2" aria-hidden="true" /><span class="truncate">{{ phrases.partAt(comment.part.id, name(comment.file)!, comment.line) }}</span>
+          <button v-if="comment.part" type="button" class="-ml-2 block max-w-full truncate rounded-full px-2 py-0.5 text-[13px] text-violet transition-colors hover:bg-mist" :title="comment.file" @click="openPart(comment.part, comment.id)">
+            {{ phrases.partAt(comment.part.id, name(comment.file)!, comment.line) }}
           </button>
           <p v-else class="truncate font-mono text-[12px] text-soft" :title="comment.file">{{ name(comment.file) }}:{{ comment.line }}</p>
           <template v-if="comment.code" #code>
@@ -57,22 +50,16 @@ const ENDING_LOOK: Record<Ending, { label: 'approve' | 'waitForAuthor'; look: st
           </template>
         </ReviewThread>
       </li>
-      <li v-if="walk && !comments.length" class="flex h-full flex-col items-center justify-center gap-2.5 text-[14px] text-soft"><CircleCheck class="text-sage" :size="30" :stroke-width="1.75" aria-hidden="true" />{{ phrases.ui.nothingLeft }}</li>
+      <li v-if="walk && !comments.length" class="grid h-full place-items-center text-[14px] text-soft">{{ phrases.ui.nothingLeft }}</li>
     </ol>
 
     <div v-if="walk?.pull" class="flex flex-col gap-2 px-3 pb-1 text-[13px] text-soft">
-      <p class="flex gap-2" :class="walk.problem && 'text-rose'" :role="walk.problem ? 'alert' : undefined">
-        <component :is="hint.icon" class="mt-0.5 shrink-0" :size="15" :stroke-width="2" aria-hidden="true" />
-        <span class="scroll-quiet max-h-14 min-w-0 overflow-y-auto">{{ hint.text }}</span>
-      </p>
+      <p v-if="walk.problem" class="scroll-quiet max-h-14 overflow-y-auto text-rose" role="alert">{{ walk.problem }}</p>
+      <p v-else>{{ hint }}</p>
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <a v-if="walk.sent" :href="walk.sent" target="_blank" rel="noopener" class="mr-auto -ml-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-violet transition-colors hover:bg-mist"><ExternalLink :size="15" :stroke-width="2" aria-hidden="true" />{{ phrases.ui.seeIt }}</a>
-        <template v-for="({ label, look }, ending) in ENDING_LOOK" :key="ending">
-          <button v-if="offers(ending)" type="button" class="grid size-10 place-items-center rounded-full transition-colors disabled:opacity-40" :class="look" :aria-label="walk.finishing === ending ? phrases.ui.sending : phrases.ui[label]" :title="phrases.ui[label]" :disabled="workspace.busy" @click="finishReview(walk.id, ending)">
-            <LoaderCircle v-if="walk.finishing === ending" class="animate-spin motion-reduce:animate-none" :size="18" :stroke-width="2" />
-            <component :is="ENDING_ICONS[ending]" v-else :size="18" :stroke-width="2" />
-          </button>
-        </template>
+        <a v-if="walk.sent" :href="walk.sent" target="_blank" rel="noopener" class="mr-auto -ml-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-violet transition-colors hover:bg-mist">{{ phrases.ui.seeIt }}<ExternalLink :size="14" :stroke-width="2" /></a>
+        <button v-if="offers('wait')" type="button" class="flex items-center gap-1.5 rounded-full bg-mist px-3.5 py-1.5 text-violet transition-colors hover:bg-lavender/40 disabled:opacity-40" :disabled="workspace.busy" @click="finishReview(walk.id, 'wait')"><component :is="walk.finishing === 'wait' ? LoaderCircle : Hourglass" :class="walk.finishing === 'wait' && 'animate-spin motion-reduce:animate-none'" :size="15" :stroke-width="2" aria-hidden="true" />{{ walk.finishing === 'wait' ? phrases.ui.sending : phrases.ui.waitForAuthor }}</button>
+        <button v-if="offers('approve')" type="button" class="flex items-center gap-1.5 rounded-full bg-violet px-3.5 py-1.5 text-white transition-opacity disabled:opacity-40" :disabled="workspace.busy" @click="finishReview(walk.id, 'approve')"><component :is="walk.finishing === 'approve' ? LoaderCircle : ThumbsUp" :class="walk.finishing === 'approve' && 'animate-spin motion-reduce:animate-none'" :size="15" :stroke-width="2" aria-hidden="true" />{{ walk.finishing === 'approve' ? phrases.ui.sending : phrases.ui.approve }}</button>
       </div>
     </div>
   </div>
