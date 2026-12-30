@@ -15,7 +15,7 @@ export const makeTestPlan = defineTool({
       // Too long is shortened, not refused.
       name: z.string().min(1).describe('What you do, the way a person would say it. In their language, at most 70 characters.'),
       expect: z.string().min(1).describe('What should happen then, so that you can see whether it works. In their language, at most 120 characters.'),
-    })).min(1).max(15).describe('In the order you do them. Three to eight is usually right. Logging in is not a step.'),
+    })).min(1).describe('In the order you do them. As many as it takes to test it well: there is no limit, and they can scroll. Logging in is not a step.'),
   },
   async run({ title, steps }, job) {
     const cases = steps.map(({ name, expect }): TestCase => ({ name: clip(name, 90), expect: clip(expect, 160), status: 'waiting', ms: 0 }))

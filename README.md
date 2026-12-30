@@ -157,6 +157,7 @@ Mimo has a browser window that you share. It opens on your screen, you log in th
 
 Mimo first makes a plan and hands it to you in the tests panel: the steps, and what should happen at each. Then it does them one by one in the window, and you see which one it is on, what passed, what failed and what it saw. The app itself can be tested this way too: *test in the browser whether the timer stops*.
 
+- A plan has as many steps as it takes. The list scrolls along with the step Mimo is on, unless you scroll away to read something.
 - A step only passes after Mimo really did it and saw the page. What it saw there is its own judgement.
 - If a step fails, Mimo goes on with the rest, and skips what can no longer be tried.
 - If it has to stop halfway, for a login or because you pressed **Stop**, it can go on with the same plan. Just ask.

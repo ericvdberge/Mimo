@@ -30,18 +30,31 @@ const MARK: Record<TestStatus, { icon?: Component; tone: string }> = {
   running: { tone: 'busy bg-lavender/35' },
 }
 
-/** Keeps the step Mimo is on in view, without moving anything around the list. */
 const list = useTemplateRef<HTMLElement>('list')
 const running = computed(() => cases.value.findIndex(c => c.status === 'running'))
-watch([running, () => props.settled], async ([at]) => {
-  if (at < 0 || !list.value) return
-  await nextTick()
+
+/** The step Mimo is on, and whether all of it is in view. Mimo's hands can scale the panel, so this compares what is on screen. */
+function findRunning() {
   const row = list.value?.querySelector<HTMLElement>('[aria-current=step]')
   if (!row || !list.value) return
   const box = list.value.getBoundingClientRect()
   const { top, bottom } = row.getBoundingClientRect()
-  // Mimo's hands scale the panel while it is handed over, so only the direction counts.
-  if (top < box.top || bottom > box.bottom) list.value.scrollTo({ top: row.offsetTop - list.value.clientHeight / 3, behavior: 'smooth' })
+  return { row, inView: top >= box.top && bottom <= box.bottom }
+}
+
+/** The list scrolls along with Mimo, until you scroll away to read something. Scroll back to that step and it goes along again. */
+const following = ref(true)
+let settling: ReturnType<typeof setTimeout> | undefined
+function onScrolling() {
+  following.value = false
+  clearTimeout(settling)
+  settling = setTimeout(() => { following.value = findRunning()?.inView ?? true }, 1000)
+}
+onBeforeUnmount(() => clearTimeout(settling))
+
+watch([running, () => props.settled], () => {
+  const step = findRunning()
+  if (step && !step.inView && following.value) list.value!.scrollTo({ top: step.row.offsetTop - list.value!.clientHeight / 3, behavior: 'smooth' })
 }, { immediate: true, flush: 'post' })
 </script>
 
@@ -58,7 +71,7 @@ watch([running, () => props.settled], async ([at]) => {
           <template v-if="skipped">{{ phrases.skipped(skipped) }}, </template>{{ duration }}
         </p>
       </div>
-      <div class="mt-3 flex h-1.5 gap-[3px]" aria-hidden="true">
+      <div class="mt-3 flex h-1.5 overflow-hidden" :style="{ gap: `${Math.min(3, 100 / cases.length)}px` }" aria-hidden="true">
         <span
           v-for="(test, i) in cases"
           :key="i"
@@ -72,7 +85,7 @@ watch([running, () => props.settled], async ([at]) => {
       </button>
     </div>
 
-    <div ref="list" class="well scroll-quiet relative min-h-0 flex-1 overflow-y-auto px-3 py-2" tabindex="0" :aria-label="artifact.data.plan ? artifact.title : 'Test cases'">
+    <div ref="list" class="well scroll-quiet relative min-h-0 flex-1 overflow-y-auto px-3 py-2" tabindex="0" @wheel.passive="onScrolling" @scroll.passive="!following && onScrolling()" @touchmove.passive="onScrolling" @pointerup="onScrolling" @keyup="onScrolling" :aria-label="artifact.data.plan ? artifact.title : 'Test cases'">
       <details v-for="suite in suites" :key="suite.file" open class="group py-1">
         <summary v-show="!artifact.data.plan" class="cursor-pointer list-none truncate rounded-lg py-1 font-mono text-[12px] text-soft hover:text-ink">{{ suite.file }}</summary>
         <ul>

@@ -111,6 +111,14 @@ test('a test plan shows every step as it goes, and only what really happened', a
   assert.equal(shown(heard('present')[0]?.artifact), 'waiting waiting waiting')
 })
 
+test('a test plan is as long as it needs to be', async () => {
+  const { use, heard } = await aJob(aProject())
+  assert.match((await use('make_test_plan', { title: 'All of it', steps: Array.from({ length: 60 }, (_, i) => ({ name: `Step ${i + 1}`, expect: 'It works' })) })).text, /with 60 steps/)
+  const plan = heard('present')[0]?.artifact
+  assert.ok(plan?.type === 'test-results')
+  assert.equal(plan.data.suites[0]!.cases.length, 60)
+})
+
 test('show_activity lists what was done', async () => {
   const { use, heard, job } = await aJob(aProject())
   assert.match((await use('show_activity', { title: 'Done' })).text, /nothing was shown/)
