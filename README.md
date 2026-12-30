@@ -179,7 +179,7 @@ Ask Mimo to review a pull request by number, or the branch you are on. A list of
 2. **The overview.** The changes as a handful of parts, each one thing that works differently now, from the screen down to the server. Every part says whether to read it closely, walk through it or skim it, and where Mimo found something.
 3. **One part at a time.** You only see the lines that belong to it, with Mimo’s notes at the lines. New lines of other parts can stand around them in grey. Leave comments as usual: Mimo takes them one by one, and lines that come in while you look light up. **Just note it** keeps a comment without asking Mimo to do anything.
 4. **Seen** ticks the part off and brings you back to the overview. If a fix changes a part you had ticked off, it asks you to look again.
-5. **What’s left** lists what is still open. Leave out what you do not agree with, and press **Approve** or **Wait for author**, or just say so. Mimo puts it on the pull request, with the rest as comments at their lines.
+5. **What’s left** lists what is still open. Leave out what you do not agree with, and press the thumb to **approve** or the hourglass to **wait for the author**, or just say so. Mimo puts it on the pull request, with the rest as comments at their lines.
 
 Mimo divides by line, not by file: a file that serves three purposes shows up in three parts. The server makes sure that every changed line is in exactly one part, so nothing goes unseen. What Mimo left out goes along with the rest of its file, or gets a part of its own at the end. It also builds the diff of each part itself. Lock files and other generated files count as one block, with nothing to read.
 

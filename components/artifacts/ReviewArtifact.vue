@@ -68,10 +68,9 @@ const ENDING_LOOK: Record<Ending, { label: 'approve' | 'waitForAuthor'; look: st
       <div class="flex flex-wrap items-center justify-end gap-2">
         <a v-if="walk.sent" :href="walk.sent" target="_blank" rel="noopener" class="mr-auto -ml-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-violet transition-colors hover:bg-mist"><ExternalLink :size="15" :stroke-width="2" aria-hidden="true" />{{ phrases.ui.seeIt }}</a>
         <template v-for="({ label, look }, ending) in ENDING_LOOK" :key="ending">
-          <button v-if="offers(ending)" type="button" class="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition-colors disabled:opacity-40" :class="look" :disabled="workspace.busy" @click="finishReview(walk.id, ending)">
-            <LoaderCircle v-if="walk.finishing === ending" class="animate-spin motion-reduce:animate-none" :size="15" :stroke-width="2" aria-hidden="true" />
-            <component :is="ENDING_ICONS[ending]" v-else :size="15" :stroke-width="2" aria-hidden="true" />
-            {{ walk.finishing === ending ? phrases.ui.sending : phrases.ui[label] }}
+          <button v-if="offers(ending)" type="button" class="grid size-10 place-items-center rounded-full transition-colors disabled:opacity-40" :class="look" :aria-label="walk.finishing === ending ? phrases.ui.sending : phrases.ui[label]" :title="phrases.ui[label]" :disabled="workspace.busy" @click="finishReview(walk.id, ending)">
+            <LoaderCircle v-if="walk.finishing === ending" class="animate-spin motion-reduce:animate-none" :size="18" :stroke-width="2" />
+            <component :is="ENDING_ICONS[ending]" v-else :size="18" :stroke-width="2" />
           </button>
         </template>
       </div>
