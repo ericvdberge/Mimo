@@ -92,5 +92,6 @@ const page = computed(() => clean(renderMarkdown(shown.value.text, props.file.is
 .page :deep(hr) { margin-block: 1.6em; border-color: var(--color-line); }
 .page :deep(:is(p, h1, h2, h3, h4, h5, h6)[data-changed]), .page :deep(pre:has(> [data-changed])) { margin-left: -13px; border-left: 3px solid var(--color-sage); border-radius: 0 6px 6px 0; background: rgb(79 138 98 / 0.12); }
 .page :deep(:is(p, h1, h2, h3, h4, h5, h6)[data-changed]) { padding-left: 10px; }
+.page :deep(li > p[data-changed]) { margin-left: -6px; padding-left: 6px; border-left: 0; border-radius: 6px; }
 .page :deep(tr[data-changed]) { background: rgb(79 138 98 / 0.12); }
 </style>
