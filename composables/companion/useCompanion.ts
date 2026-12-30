@@ -1,8 +1,9 @@
-import type { ReviewComment } from '#shared/artifact'
+import type { Artifact, ReviewComment } from '#shared/artifact'
 import type { Answer, CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard, ProjectInfo, Question } from '#shared/companion'
 import { parseUnifiedDiff } from '#shared/diff'
 import { guessLanguage } from '#shared/phrases'
 import { type Ending, outgoing } from '#shared/review'
+import { ahead } from './ahead'
 import { createClaudeCompanion, type Unfinished, unfinishedTurn } from './claude'
 import { isEcho, isHum, yesOrNo } from './hearing'
 import { createEars, MicrophoneError } from './listen'
@@ -365,7 +366,8 @@ export function useCompanion() {
     try {
       // Mimo can talk while handing something over. Only what would change its pose has to wait for its hands.
       let hands: Promise<void> = Promise.resolve()
-      for await (const event of work(controller.signal)) {
+      const update = (artifact: Artifact) => { if (!controller.signal.aborted) void dispatch({ type: 'update', artifact }) }
+      for await (const event of ahead(work(controller.signal), update)) {
         if (controller.signal.aborted) return { outcome: 'stopped', said }
         if (event.type === 'say') said = event.text
         if (event.type === 'failed') failed = true

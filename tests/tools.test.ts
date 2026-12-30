@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import type { Artifact, ReviewComment } from '../shared/artifact.ts'
 import { mimo } from '../server/agents/mimo.ts'
 import { saveProgress } from '../server/utils/reviews.ts'
-import { beginStep } from '../server/utils/test-plan.ts'
+import { beginStep, currentStep } from '../server/utils/test-plan.ts'
 import { aJob, aProject } from './a-job.ts'
 
 const scene = { line: 'How it goes', steps: [{ icon: 'person', who: 'You', does: 'click' }, { icon: 'server', who: 'The server', does: 'answers' }] }
@@ -97,9 +97,15 @@ test('a test plan shows every step as it goes, and only what really happened', a
   beginStep(job, 2)
   assert.equal(now(), 'passed running waiting')
 
+  // Going on without a result would leave the panel behind.
+  job.tests.plan!.tried.get(2)!.seen = true
+  assert.throws(() => beginStep(job, 3), /Step 2 has no result yet/)
+  assert.equal(currentStep(job), 2)
+
   // They had to log in, so it goes on in another request. The plan comes along.
   job.remember('44444444-4444-4444-8444-444444444444')
   const later = await aJob(place, { session: '44444444-4444-4444-8444-444444444444' })
+  assert.equal(currentStep(later.job), undefined)
   beginStep(later.job, 3)
   assert.equal(shown(later.heard('present')[0]?.artifact), 'passed waiting running')
   assert.equal(later.heard('present')[0]!.artifact.id, heard('present')[0]!.artifact.id)

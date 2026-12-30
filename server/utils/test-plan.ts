@@ -33,11 +33,21 @@ function restSteps({ steps }: TestPlan) {
   for (const step of steps) if (step.status === 'running') step.status = 'waiting'
 }
 
+/** The step Mimo is on, or else the next one. Only for a plan it is carrying out in this request. */
+export function currentStep({ tests: { plan }, signal }: Pick<Job, 'tests' | 'signal'>) {
+  if (plan?.shownIn !== signal) return
+  const at = (status: string) => plan.steps.findIndex(step => step.status === status) + 1
+  return at('running') || at('waiting') || undefined
+}
+
 /** Mimo goes to work on a step, or goes on with it. Returns what to note about it. */
 export function beginStep(job: Job, number: number) {
   const { plan, step } = stepOf(job, number)
   let tried = plan.tried.get(number)
   if (!tried || step.status !== 'running') {
+    // Otherwise the panel would stand still, and only get its results at the end.
+    const open = plan.steps.findIndex(step => step.status === 'running') + 1
+    if (open && plan.tried.get(open)?.seen) throw new Error(`Step ${open} has no result yet, and they are waiting for it. Give it one with check_test_step first.`)
     restSteps(plan)
     Object.assign(step, { status: 'running', ms: 0, error: undefined, note: undefined })
     plan.tried.set(number, tried = { began: Date.now(), seen: false })

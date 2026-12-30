@@ -2,7 +2,7 @@ import { defineTool, Show, Title } from './tool'
 
 export const runTests = defineTool({
   name: 'run_tests',
-  description: 'Runs the project’s tests and hands over the results.',
+  description: 'Runs the tests in the project’s code and hands over the results. Not for testing something in the browser: that starts with make_test_plan.',
   doing: { en: 'Running the tests', nl: 'De tests draaien' },
   input: { title: Title, show: Show },
   async run({ title, show }, { project, phrases, present, emit, log, signal }) {
