@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import type { DiffSpot, GitDiffArtifact, PartRef, ReviewArtifact, ReviewComment } from '#shared/artifact'
 import type { CompanionEvent, PartUpdate } from '#shared/companion'
-import { followSpot, parseUnifiedDiff } from '#shared/diff'
+import { followSpot, parseUnifiedDiff, setTask } from '#shared/diff'
 
 /**
  * The comments you leave on Mimo's work, and the queue they form. The comments
@@ -114,11 +114,28 @@ export const useReviewStore = defineStore('review', () => {
     comment.status = fixed ? 'fixed' : 'open'
 
     if (parts && comment.part) updateWalk(comment.part, parts)
-    const diff = comment.diff && artifacts.byId.get(comment.diff)
-    if (changes && diff && diff.type === 'git-diff') {
-      Object.assign(diff.data, changes)
-      follow(diff)
+    if (changes && comment.diff) updateDiff(comment.diff, changes)
+  }
+
+  function updateDiff(id: string, changes: { branch: string; patch: string }) {
+    const diff = artifacts.byId.get(id)
+    if (diff?.type !== 'git-diff') return
+    // A new object, because samples share theirs.
+    diff.data = { ...diff.data, ...changes }
+    follow(diff)
+  }
+
+  /** Ticks a task in a markdown file, or takes the tick away. In a sample there is no file, only the diff. */
+  async function tick(diff: GitDiffArtifact, path: string, line: number, done: boolean) {
+    const { patch, branch, part } = diff.data
+    const files = parseUnifiedDiff(patch)
+    if (!diff.project) {
+      const text = files.find(file => file.path === path)?.hunks.flatMap(hunk => hunk.lines).find(({ newNumber }) => newNumber === line)?.text ?? ''
+      return updateDiff(diff.id, { branch, patch: patch.replace(`\n+${text}\n`, () => `\n+${setTask(text, done) ?? text}\n`) })
     }
+    const { changes, parts } = await $fetch(`/api/projects/${diff.project}/task`, { method: 'POST', body: { path, line, done, part, files: files.map(({ path }) => path) } })
+    if (parts && part) updateWalk(part, parts)
+    if (changes) updateDiff(diff.id, changes)
   }
 
   /** The code has moved, so the comments on it move along. */
@@ -142,5 +159,5 @@ export const useReviewStore = defineStore('review', () => {
     if (again.length) workspace.say(phrases.value.lookAgain(again))
   }
 
-  return { paused, queue, next, reviewOf, commentsOn, homeOf, find, place, reply, takeBack, remove, letGo, pause, restore, answer }
+  return { paused, queue, next, reviewOf, commentsOn, homeOf, find, place, reply, takeBack, remove, letGo, pause, restore, answer, tick }
 })

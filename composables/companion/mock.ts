@@ -36,7 +36,7 @@ const SCRIPT: Record<Scenario, { steps: string[]; line: string }> = {
   },
   'git-diff': {
     steps: ['Reading WateringSheet.vue', 'Tidying up the pour logic'],
-    line: 'Three small files changed. Here’s the diff.',
+    line: 'Four small files changed. Here’s the diff.',
   },
   'screenshot': {
     steps: ['Starting the app', 'Finding a good angle'],
