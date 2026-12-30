@@ -4,6 +4,7 @@ import { wordsIn } from '#shared/phrases'
 import { PREFIX, serveTools } from '../tools/tool'
 import type { Project } from '../utils/project'
 import { allowsEverything } from '../utils/questions'
+import { forgotten } from '../utils/test-plan'
 import { LIMITS, untilDone } from '../utils/terminal'
 import { type Job, openJob } from './job'
 import { toMessage } from './message'
@@ -56,6 +57,7 @@ async function runAgent({ instructions, builtIn, tools }: Agent, job: Job, turn:
         canUseTool: permissionFor(job),
         hooks: {
           PostToolUse: [{ matcher: 'Bash', hooks: [ran] }],
+          Stop: [{ hooks: [stops] }],
           PostToolUseFailure: [{ matcher: 'Bash', hooks: [ran] }],
         },
       },
@@ -79,6 +81,12 @@ async function runAgent({ instructions, builtIn, tools }: Agent, job: Job, turn:
     }
   } finally {
     signal.removeEventListener('abort', abort)
+  }
+
+  /** Asks once. If it still leaves steps open after that, it can stop. */
+  async function stops(...[input]: Parameters<HookCallback>): ReturnType<HookCallback> {
+    const reason = input.hook_event_name === 'Stop' && !input.stop_hook_active && forgotten(job)
+    return reason ? { decision: 'block', reason } : {}
   }
 
   async function ran(...[input]: Parameters<HookCallback>): ReturnType<HookCallback> {

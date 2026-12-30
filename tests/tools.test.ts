@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import type { Artifact, ReviewComment } from '../shared/artifact.ts'
 import { mimo } from '../server/agents/mimo.ts'
 import { saveProgress } from '../server/utils/reviews.ts'
-import { beginStep, currentStep } from '../server/utils/test-plan.ts'
+import { beginStep, forgotten } from '../server/utils/test-plan.ts'
 import { aJob, aProject } from './a-job.ts'
 
 const scene = { line: 'How it goes', steps: [{ icon: 'person', who: 'You', does: 'click' }, { icon: 'server', who: 'The server', does: 'answers' }] }
@@ -100,12 +100,16 @@ test('a test plan shows every step as it goes, and only what really happened', a
   // Going on without a result would leave the panel behind.
   job.tests.plan!.tried.get(2)!.seen = true
   assert.throws(() => beginStep(job, 3), /Step 2 has no result yet/)
-  assert.equal(currentStep(job), 2)
+  assert.match((await use('use_browser', { address: '/' })).text, /set test to the number.*Still to do: 2, 3/)
+  assert.match(forgotten(job)!, /step 2, 3 has no result/)
+  // At a login page it did not see the step, so it may wait for them.
+  beginStep(job, 2)
+  assert.equal(forgotten(job), undefined)
 
   // They had to log in, so it goes on in another request. The plan comes along.
   job.remember('44444444-4444-4444-8444-444444444444')
   const later = await aJob(place, { session: '44444444-4444-4444-8444-444444444444' })
-  assert.equal(currentStep(later.job), undefined)
+  assert.equal(forgotten(later.job), undefined)
   beginStep(later.job, 3)
   assert.equal(shown(later.heard('present')[0]?.artifact), 'passed waiting running')
   assert.equal(later.heard('present')[0]!.artifact.id, heard('present')[0]!.artifact.id)

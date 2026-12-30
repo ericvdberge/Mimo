@@ -33,11 +33,23 @@ function restSteps({ steps }: TestPlan) {
   for (const step of steps) if (step.status === 'running') step.status = 'waiting'
 }
 
-/** The step Mimo is on, or else the next one. Only for a plan it is carrying out in this request. */
-export function currentStep({ tests: { plan }, signal }: Pick<Job, 'tests' | 'signal'>) {
-  if (plan?.shownIn !== signal) return
-  const at = (status: string) => plan.steps.findIndex(step => step.status === status) + 1
-  return at('running') || at('waiting') || undefined
+/** The steps without a result, in a plan that is being carried out in this request. */
+function openSteps({ tests: { plan }, signal }: Pick<Job, 'tests' | 'signal'>) {
+  if (plan?.shownIn !== signal) return []
+  return plan.steps.flatMap(({ status }, i) => (status === 'waiting' || status === 'running' ? [i + 1] : []))
+}
+
+/** With a plan in their hands, everything in the browser is for one of its steps. Otherwise the panel would stand still. */
+export function mustSayStep(job: Job) {
+  const open = openSteps(job)
+  if (open.length) throw new Error(`They are watching your test plan, so set test to the number of the step this is for. Still to do: ${open.join(', ')}.`)
+}
+
+/** What Claude hears when it wants to stop, but did steps it never gave a result. Waiting for a login is fine. */
+export function forgotten(job: Pick<Job, 'tests' | 'signal'>) {
+  const open = openSteps(job)
+  if (!open.some(number => job.tests.plan!.tried.get(number)?.seen)) return
+  return `The test plan in their hands is not finished: step ${open.join(', ')} has no result. Give each one its result with check_test_step now. Do a step you have not done yet first, or skip it and say why.`
 }
 
 /** Mimo goes to work on a step, or goes on with it. Returns what to note about it. */
