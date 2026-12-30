@@ -1,7 +1,5 @@
 import { execFile } from 'node:child_process'
 import { z } from 'zod'
-import { findSpot, parseUnifiedDiff } from '#shared/diff'
-import type { OutgoingComment } from '#shared/review'
 import type { Project } from './project'
 
 /** What this needs from GitHub's answer about a pull request. */
@@ -23,20 +21,16 @@ export interface PullRequest {
   /** Where the branch left off, and its last commit. */
   base: string
   head: string
-  /** False without the GitHub CLI. Then it can be read, but nothing can be sent back. */
-  github: boolean
 }
 
 /** The GitHub CLI, with whatever account this machine is logged in to. */
-function gh(project: Project, args: string[], input?: string) {
+function gh(project: Project, args: string[]) {
   return new Promise<string>((done, fail) => {
     const env = { ...process.env, GH_PROMPT_DISABLED: '1' }
-    const run = execFile('gh', args, { cwd: project.root, timeout: 60_000, maxBuffer: 32 * 1024 * 1024, env }, (error, out, problem) => {
+    execFile('gh', args, { cwd: project.root, timeout: 60_000, maxBuffer: 32 * 1024 * 1024, env }, (error, out, problem) => {
       if (error) fail(new Error(error.code === 'ENOENT' ? 'The GitHub CLI is not installed' : reasonIn(out) || problem.trim() || error.message))
       else done(out)
     })
-    run.stdin?.on('error', () => {})
-    run.stdin?.end(input)
   })
 }
 
@@ -95,7 +89,6 @@ export async function findPullRequest(project: Project, number: number): Promise
       url: answer.html_url,
       base: await mergeBase(project, answer.base.sha, answer.head.sha),
       head: answer.head.sha,
-      github: true,
     }
   }
   // GitHub also offers every pull request to plain git. That lacks the title, and the branch it is meant for.
@@ -109,29 +102,5 @@ export async function findPullRequest(project: Project, number: number): Promise
   if (!main) throw new Error(`There is no main branch here to compare pull request ${number} with. ${problem}`)
   const base = await mergeBase(project, main, head)
   if (base === head) throw new Error(`Pull request ${number} is already part of ${main}. Seeing what it changed takes the GitHub CLI, logged in on this machine. ${problem}`)
-  return { number, title: '', body: '', author: '', url: '', base, head, github: false }
-}
-
-/**
- * Puts comments on GitHub as a review that is not submitted yet. Only the person
- * whose account it is can see it there, until they submit it themselves.
- */
-export async function draftReview(project: Project, pull: PullRequest, comments: OutgoingComment[]) {
-  const files = parseUnifiedDiff(await project.compare(pull.base, pull.head))
-  // The project may be one folder of a larger repository, and GitHub counts from the top.
-  const prefix = (await project.git('rev-parse', '--show-prefix')).trim()
-  const loose: string[] = []
-  const placed = comments.flatMap((comment) => {
-    const file = files.find(({ path }) => path === comment.file)
-    // The line may have been rewritten here since, but GitHub only knows the original.
-    const spot = file && findSpot(file, { ...comment, now: undefined })
-    if (!spot || spot.rewritten) {
-      loose.push(`**${prefix}${comment.file}**\n\n${comment.text}`)
-      return []
-    }
-    return [{ path: prefix + comment.file, line: spot.number, side: comment.removed ? 'LEFT' : 'RIGHT', body: comment.text }]
-  })
-  const out = await gh(project, ['api', `repos/{owner}/{repo}/pulls/${pull.number}/reviews`, '--method', 'POST', '--input', '-'],
-    JSON.stringify({ commit_id: pull.head, body: loose.join('\n\n') || undefined, comments: placed }))
-  return z.object({ html_url: z.string() }).parse(JSON.parse(out)).html_url
+  return { number, title: '', body: '', author: '', url: '', base, head }
 }

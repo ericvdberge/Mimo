@@ -2,6 +2,7 @@ import type { ReviewComment } from '#shared/artifact'
 import type { Answer, CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard, ProjectInfo, Question } from '#shared/companion'
 import { parseUnifiedDiff } from '#shared/diff'
 import { guessLanguage } from '#shared/phrases'
+import { type Ending, outgoing } from '#shared/review'
 import { createClaudeCompanion, type Unfinished, unfinishedTurn } from './claude'
 import { isEcho, isHum, yesOrNo } from './hearing'
 import { createEars, MicrophoneError } from './listen'
@@ -169,6 +170,10 @@ export function useCompanion() {
         if (workspace.caption.tone === 'activity') workspace.say('')
         review.answer(event)
         break
+      case 'finished':
+        aside = null
+        walk.finished(event)
+        break
       case 'ask':
         aside = null
         workspace.questions.push(event.question)
@@ -287,6 +292,31 @@ export function useCompanion() {
     const by = review.homeOf(comment)?.isDemo ? samples : backend
     const request = { text, attachments: [], spoken: false, language: language.value, comment: { ...comment, files } }
     wrapUp(comment, await perform(signal => by.respond(request, signal), phrases.value.remark))
+  }
+
+  /** Has Mimo put your verdict on the pull request, with what is still open. How that goes there is up to Claude. */
+  async function finishReview(id: string, ending: Ending) {
+    const mine = walks.walks[id]
+    if (!mine || workspace.busy) return
+    if (mine.isDemo) return workspace.say(phrases.value.sampleSend)
+    hush()
+    mine.finishing = ending
+    mine.problem = undefined
+    const rest = artifacts.byId.get(`comments-${id}`)
+    const comments = rest?.type === 'review' ? outgoing(rest.data.comments) : []
+    const text = phrases.value.finish[ending](mine.name)
+    workspace.log('user', text)
+    const request = { text, attachments: [], spoken: false, language: language.value, finish: { walk: id, ending, comments } }
+    let heard = false
+    const { outcome, said } = await perform(async function* (signal) {
+      for await (const event of backend.respond(request, signal)) {
+        if (event.type === 'finished') heard = true
+        yield event
+      }
+    }, phrases.value.thinking)
+    mine.finishing = undefined
+    // It never said how it went, so do not pretend that it worked.
+    if (!heard) mine.problem = [phrases.value.notSure, outcome === 'done' && said].filter(Boolean).join(' ')
   }
 
   /** Goes on with a turn that was not finished when the page was reloaded. */
@@ -486,6 +516,7 @@ export function useCompanion() {
     answer,
     stop,
     goOn,
+    finishReview,
     toggleListening,
     learnVoice,
   }

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import type { PartRef } from '#shared/artifact'
 import type { PartUpdate } from '#shared/companion'
-import type { Progress, Walk } from '#shared/review'
+import type { Ending, Progress, Walk } from '#shared/review'
 
 /** A walk with how far you are. */
 export interface OpenWalk extends Walk {
@@ -11,8 +11,14 @@ export interface OpenWalk extends Walk {
   fresh: Record<number, string[]>
   /** The overview comes by itself once, after the story. */
   shown: boolean
-  /** Where the comments went, once they are on GitHub. */
+  /** Where to see it, once it is with the pull request. */
   sent?: string
+  /** How you ended it. */
+  ending?: Ending
+  /** What Mimo is putting on the pull request right now. */
+  finishing?: Ending
+  /** Why that did not work. */
+  problem?: string
 }
 
 /** The changes you are going through part by part, by id. What you do with them is in `useWalk`. */
@@ -24,8 +30,8 @@ export const useWalkStore = defineStore('walk', () => {
   /** The conversation with Mimo in each project. */
   const sessions = ref<Record<string, string | undefined>>({})
 
-  function start(walk: Walk, { seen = [], fresh = {}, shown = false, sent }: Partial<Progress> = {}) {
-    walks.value[walk.id] = { ...walk, seen, fresh, shown, sent }
+  function start(walk: Walk, { seen = [], fresh = {}, shown = false, sent, ending }: Partial<Progress> = {}) {
+    walks.value[walk.id] = { ...walk, seen, fresh, shown, sent, ending }
     return walks.value[walk.id]!
   }
 

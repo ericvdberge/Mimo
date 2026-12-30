@@ -41,6 +41,10 @@ export interface WalkNote extends DiffSpot {
   text: string
 }
 
+/** How a review ends: approved, or waiting for the author. What that is called differs per place. */
+export const ENDINGS = ['approve', 'wait'] as const
+export type Ending = (typeof ENDINGS)[number]
+
 /** A set of changes to go through together, part by part. */
 export interface Walk {
   id: string
@@ -48,8 +52,8 @@ export interface Walk {
   name: string
   isDemo: boolean
   project?: string
-  /** The pull request it is about. `github` is true when comments can be sent there. */
-  pull?: { number: number; title: string; url: string; github: boolean }
+  /** The pull request it is about. */
+  pull?: { number: number; title: string; url: string }
   /** True when this is what the project folder holds now, so Mimo can change it. */
   live: boolean
   files: number
@@ -59,10 +63,16 @@ export interface Walk {
   notes: WalkNote[]
 }
 
-/** A comment on its way to GitHub. */
+/** A comment on its way to the author. */
 export interface OutgoingComment extends DiffSpot {
+  id: string
   text: string
 }
+
+/** What goes along when you finish: what is still open, without what you and Mimo said about it afterwards. */
+export const outgoing = (comments: ReviewComment[]) => comments.filter(({ status, sent }) => status === 'open' && !sent)
+  .map(({ id, file, line, removed, code, above, title, messages }): OutgoingComment =>
+    ({ id, file, line, removed, code, above, text: [title && `**${title}**`, messages[0]!.text].filter(Boolean).join('\n\n') }))
 
 /** How far you are with a walk. The page keeps this, and the server saves it. */
 export interface Progress {
@@ -70,6 +80,7 @@ export interface Progress {
   fresh: Record<number, string[]>
   shown: boolean
   sent?: string
+  ending?: Ending
   comments: ReviewComment[]
   /** The conversation it came from, so Mimo still knows what it read. */
   session?: string

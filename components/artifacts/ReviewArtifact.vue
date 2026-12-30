@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ExternalLink } from '@lucide/vue'
+import { ExternalLink, Hourglass, LoaderCircle, ThumbsUp } from '@lucide/vue'
 import type { ReviewArtifact } from '#shared/artifact'
+import { type Ending, outgoing } from '#shared/review'
 
 const props = defineProps<{ artifact: ReviewArtifact; expanded: boolean; settled: boolean }>()
 
@@ -11,27 +12,20 @@ const name = (path: string) => path.split('/').at(-1)
 
 // At the end of a walk ------------------------------------------------------
 const store = useWalkStore()
-const { openPart, send } = useWalk()
+const workspace = useWorkspaceStore()
+const { openPart } = useWalk()
+const { finishReview } = useCompanion()
 const walk = computed(() => (props.artifact.data.walk ? store.walks[props.artifact.data.walk] : undefined))
 const open = computed(() => comments.value.filter(comment => comment.status === 'open'))
 /** What still needs you comes first there. */
 const listed = computed(() => (walk.value ? comments.value.toSorted((a, b) => Number(a.status === 'fixed') - Number(b.status === 'fixed')) : comments.value))
-const unsent = computed(() => open.value.filter(comment => !comment.sent))
-
-const sending = ref(false)
-/** What GitHub said when it did not work. */
-const problem = ref('')
-async function sendAll() {
-  sending.value = true
-  problem.value = ''
-  try {
-    await send(walk.value!.id, unsent.value)
-  } catch (error) {
-    problem.value = error instanceof Error ? error.message : String(error)
-  } finally {
-    sending.value = false
-  }
-}
+const unsent = computed(() => outgoing(comments.value).length)
+/** Once you have said it, only something new is a reason to say it again. */
+const offers = (ending: Ending) => walk.value!.ending !== ending || unsent.value > 0
+const hint = computed(() => {
+  const { ending } = walk.value!
+  return ending && !unsent.value ? phrases.value.ended[ending] : phrases.value.goesAlong(unsent.value)
+})
 </script>
 
 <template>
@@ -59,11 +53,14 @@ async function sendAll() {
       <li v-if="walk && !comments.length" class="grid h-full place-items-center text-[14px] text-soft">{{ phrases.ui.nothingLeft }}</li>
     </ol>
 
-    <div v-if="walk?.pull" class="flex min-h-9 items-center gap-3 px-3 pb-1 text-[13px] text-soft">
-      <p v-if="problem" class="scroll-quiet max-h-14 min-w-0 flex-1 overflow-y-auto text-rose" role="alert">{{ phrases.ui.notSent }} {{ problem }}</p>
-      <p v-else class="min-w-0 flex-1">{{ walk.pull.github || walk.isDemo ? phrases.ui.draftHint : phrases.ui.needsGitHub }}</p>
-      <a v-if="walk.sent" :href="walk.sent" target="_blank" rel="noopener" class="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-violet transition-colors hover:bg-mist">{{ phrases.ui.seeOnGitHub }}<ExternalLink :size="14" :stroke-width="2" /></a>
-      <button v-if="(walk.pull.github || walk.isDemo) && unsent.length" type="button" class="shrink-0 rounded-full bg-violet px-3.5 py-1.5 text-white transition-opacity disabled:opacity-40" :disabled="sending" @click="sendAll">{{ sending ? phrases.ui.sending : phrases.sendOpen(unsent.length) }}</button>
+    <div v-if="walk" class="flex flex-col gap-2 px-3 pb-1 text-[13px] text-soft">
+      <p v-if="walk.problem" class="scroll-quiet max-h-14 overflow-y-auto text-rose" role="alert">{{ walk.problem }}</p>
+      <p v-else>{{ hint }}</p>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <a v-if="walk.sent" :href="walk.sent" target="_blank" rel="noopener" class="mr-auto -ml-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-violet transition-colors hover:bg-mist">{{ phrases.ui.seeIt }}<ExternalLink :size="14" :stroke-width="2" /></a>
+        <button v-if="offers('wait')" type="button" class="flex items-center gap-1.5 rounded-full bg-mist px-3.5 py-1.5 text-violet transition-colors hover:bg-lavender/40 disabled:opacity-40" :disabled="workspace.busy" @click="finishReview(walk.id, 'wait')"><component :is="walk.finishing === 'wait' ? LoaderCircle : Hourglass" :class="walk.finishing === 'wait' && 'animate-spin motion-reduce:animate-none'" :size="15" :stroke-width="2" aria-hidden="true" />{{ walk.finishing === 'wait' ? phrases.ui.sending : phrases.ui.waitForAuthor }}</button>
+        <button v-if="offers('approve')" type="button" class="flex items-center gap-1.5 rounded-full bg-violet px-3.5 py-1.5 text-white transition-opacity disabled:opacity-40" :disabled="workspace.busy" @click="finishReview(walk.id, 'approve')"><component :is="walk.finishing === 'approve' ? LoaderCircle : ThumbsUp" :class="walk.finishing === 'approve' && 'animate-spin motion-reduce:animate-none'" :size="15" :stroke-width="2" aria-hidden="true" />{{ walk.finishing === 'approve' ? phrases.ui.sending : phrases.ui.approve }}</button>
+      </div>
     </div>
   </div>
 </template>

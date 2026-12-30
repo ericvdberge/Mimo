@@ -1,5 +1,6 @@
 import type { Artifact, GitDiffArtifact, PartRef, ReviewArtifact, ReviewComment } from '#shared/artifact'
-import type { OutgoingComment, SavedWalk, Walk } from '#shared/review'
+import type { CompanionEvent } from '#shared/companion'
+import type { SavedWalk, Walk } from '#shared/review'
 
 /** Going through changes together: the story, the overview, part by part, and what is left at the end. */
 export function useWalk() {
@@ -39,8 +40,8 @@ export function useWalk() {
     if (!progress.shown) return present(storyOf(walk))
     const isThrough = progress.seen.length === walk.parts.length
     if (isThrough) artifacts.add(partsOf(walk))
-    // With nothing left to do or to send, it can stay in its drawer.
-    if (isThrough && (progress.sent || progress.comments.every(({ status }) => status === 'fixed'))) return
+    // With nothing left to do or to decide, it can stay in its drawer.
+    if (isThrough && (progress.ending || progress.sent)) return
     say(phrases.value.whereWeWere)
     return isThrough ? showRest(walk.id) : showParts(walk.id)
   }
@@ -112,30 +113,18 @@ export function useWalk() {
     return present(rest ?? { id: `comments-${id}`, type: 'review', title: phrases.value.ui.whatIsLeft, ...labels(walk), data: { comments: [], walk: id } })
   }
 
-  /** What would be on GitHub: the remark itself, without what you and Mimo said about it afterwards. */
-  const toSend = ({ file, line, removed, code, above, title, messages }: ReviewComment): OutgoingComment =>
-    ({ file, line, removed, code, above, text: [title && `**${title}**`, messages[0]!.text].filter(Boolean).join('\n\n') })
-
-  /** Puts comments on GitHub as a draft. Throws with what GitHub said if it did not work. */
-  async function send(id: string, comments: ReviewComment[]) {
+  /** Mimo looked how it went. Only what really arrived counts as sent. */
+  function finished({ walk: id, ending, done, text, link, comments }: Omit<Extract<CompanionEvent, { type: 'finished' }>, 'type'>) {
     const walk = store.walks[id]
     if (!walk) return
-    if (walk.isDemo) {
-      say(phrases.value.sampleSend)
-      return
-    }
-    const response = await fetch(`/api/walks/${id}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ comments: comments.map(toSend) }),
-    })
-    const answer = await response.json().catch(() => ({})) as { url?: string; message?: string }
-    if (!response.ok || !answer.url) throw new Error(answer.message || response.statusText)
-    walk.sent = answer.url
-    for (const comment of comments) comment.sent = true
-    say(phrases.value.sent)
-    if (!workspace.busy) setState('SUCCESS')
+    const rest = artifacts.byId.get(`comments-${id}`)
+    if (rest?.type === 'review') for (const comment of rest.data.comments) if (comments.includes(comment.id)) comment.sent = true
+    walk.problem = done ? undefined : text
+    if (!done) return
+    walk.ending = ending
+    walk.sent = link ?? walk.sent ?? walk.pull?.url
+    setState('SUCCESS')
   }
 
-  return { begin, goBackTo, showParts, storyDone, openPart, finishPart, showRest, send }
+  return { begin, goBackTo, showParts, storyDone, openPart, finishPart, showRest, finished }
 }

@@ -55,9 +55,9 @@ export function createClaudeCompanion(project: string, memory: Memory): Companio
   }
 
   return {
-    async* respond({ text, attachments, spoken, language, comment }, signal) {
+    async* respond({ text, attachments, spoken, language, comment, finish }, signal) {
       const id = crypto.randomUUID()
-      const body = JSON.stringify({ id, project, text, spoken, language, session: memory.session, comment, attachments: await Promise.all(attachments.map(pack)) })
+      const body = JSON.stringify({ id, project, text, spoken, language, session: memory.session, comment, finish, attachments: await Promise.all(attachments.map(pack)) })
       if (signal.aborted) return
       stopWith(signal, id)
       sessionStorage.setItem(TURN, JSON.stringify({ id, project, comment: comment?.id } satisfies Unfinished))

@@ -97,7 +97,7 @@ export interface ReviewComment extends DiffSpot {
   diff?: string
   /** Set when it is about changes you are going through together. */
   part?: PartRef
-  /** True once it is on GitHub, as part of a draft review. */
+  /** True once it is with the pull request. */
   sent?: boolean
   /** Its place in the queue. The lowest goes first. */
   turn?: number

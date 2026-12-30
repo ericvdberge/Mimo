@@ -4,13 +4,14 @@ import { z } from 'zod'
 import type { ActivityData, Artifact } from '#shared/artifact'
 import type { CompanionEvent } from '#shared/companion'
 import { phrasesFor } from '#shared/phrases'
-import { SCENE_ICONS } from '#shared/review'
+import { ENDINGS, outgoing, SCENE_ICONS } from '#shared/review'
 import { recordVideo, Step, takeScreenshot } from './browser'
+import { aboutFinishing, type Finishing } from './finishing'
 import { shareBytes } from './media'
 import type { Project } from './project'
 import { allowsEverything, ask } from './questions'
 import { isWindowOpen, useWindow } from './window'
-import { type OpenWalk, openChanges, overviewOf, readFileIn, readingIn, readOn, refresh, startWalk } from './walks'
+import { findWalk, lastWalk, type OpenWalk, openChanges, placeComments, overviewOf, readFileIn, readingIn, readOn, refresh, startWalk } from './walks'
 
 export type Journal = ActivityData['steps']
 
@@ -26,6 +27,10 @@ interface Stage {
   /** The walk that comment belongs to, and whether the project folder still holds those changes. */
   walk?: OpenWalk
   live?: boolean
+  /** The review they want finished, when that is what this turn is for. */
+  finishing?: Finishing
+  /** Says that this may go on for a while without anyone watching. */
+  takesLong: () => void
   emit: (event: CompanionEvent) => void
   signal: AbortSignal
 }
@@ -75,8 +80,9 @@ export function note(journal: Journal, label: string, detail?: string) {
  * What Mimo can put in someone's hands. Every tool does the real thing in the
  * project first, then hands over the result, so a panel never shows anything made up.
  */
-export function createStageTools({ project, projectId, language, journal, sites, comment, walk, live, emit, signal }: Stage) {
+export function createStageTools({ project, projectId, language, journal, sites, comment, walk, live, finishing, takesLong, emit, signal }: Stage) {
   const { done, tally, mayBrowse, rest } = phrasesFor(language)
+  let closing = finishing
   /** Sites that are fine for this one request. */
   const forNow = new Set<string>()
   type Part = Pick<Artifact, 'type' | 'title' | 'detail' | 'data'>
@@ -228,8 +234,10 @@ export function createStageTools({ project, projectId, language, journal, sites,
 
       tool('open_changes', 'Opens a pull request, or everything on this branch that is not in the main one, so you can read it for a review. Nothing is shown to them yet, and the project folder stays as it is.', {
         number: z.number().int().positive().optional().describe('The number of the pull request. Leave out for the branch that is checked out now.'),
-      }, attempt(async ({ number }) => {
-        const reading = await openChanges(project, number)
+        head: z.string().optional().describe('Only when this could not get the pull request by itself: the last commit of it, or a ref to it, after you fetched it with git.'),
+        base: z.string().optional().describe('Together with head: the branch it is meant for, such as origin/main.'),
+      }, attempt(async ({ number, head, base }) => {
+        const reading = await openChanges(project, number, head && base ? { head, base } : undefined)
         const { pull } = reading
         return text([
           pull?.title ? `${reading.name}: ${pull.title}${pull.author && `, by ${pull.author}`}` : reading.name,
@@ -262,6 +270,33 @@ export function createStageTools({ project, projectId, language, journal, sites,
         emit({ type: 'walk', walk: ready })
         note(journal, done.start_review(reading.name))
         return text(`It is in their hands. They see the story first, then the ${ready.parts.length} parts, with your ${ready.notes.length} notes at the lines. From here they go on by themselves.${adjusted.length ? `\n\nThis was not quite right in your division, and has been put right. Do not hand it over again:\n${adjusted.map(it => `- ${it}`).join('\n')}` : ''}`)
+      })),
+
+      tool('finish_review', 'Gets what goes along when they want to finish the review you did together: what they reviewed, and what is still open. Only when they asked for it in their own words.', {
+        ending: z.enum(ENDINGS).describe('approve, or wait when it is up to the author now.'),
+      }, attempt(async ({ ending }) => {
+        const saved = lastWalk(project, projectId)
+        const open = saved && findWalk(saved.walk.id)
+        if (!open) throw new Error('There is no review here that can be finished.')
+        takesLong()
+        closing = { walk: open.walk.id, ending, name: open.name, pull: open.pull, head: open.head, comments: await placeComments(open, outgoing(saved!.progress?.comments ?? [])) }
+        return text(aboutFinishing(closing))
+      })),
+
+      tool('review_finished', 'Tells them how finishing the review went. Look the pull request up again first: this is what they go by.', {
+        done: z.boolean().describe('True only if you saw their verdict on the pull request, and every comment.'),
+        seen: z.string().min(1).describe('What you saw on the pull request when you looked it up again, or why you could not.'),
+        comments: z.array(z.number().int().min(1)).default([]).describe('The numbers of the comments that are on the pull request now, also when the rest did not work.'),
+        link: z.url({ protocol: /^https?$/ }).optional().describe('Where they can see it.'),
+        reply: z.string().max(280).describe('How it went, in one or two plain sentences in their language. If it did not work: what is in the way, and what they can do.'),
+      }, attempt(async ({ done: worked, comments, link, reply }) => {
+        if (!closing) throw new Error('No review is being finished. Start with finish_review.')
+        const missing = closing.comments.flatMap((_, i) => (comments.includes(i + 1) ? [] : [i + 1]))
+        if (worked && missing.length) throw new Error(`Not everything is there yet: comment ${missing.join(', ')}. Put it there, or answer with done set to false.`)
+        const { walk, ending } = closing
+        emit({ type: 'finished', walk, ending, done: worked, text: reply, link, comments: closing.comments.filter((_, i) => !missing.includes(i + 1)).map(({ id }) => id) })
+        if (worked) note(journal, done.review_finished())
+        return text('They can see it next to the review. Say in one short sentence how it went.')
       })),
 
       tool('show_activity', 'Hands over a list of what you have done in this conversation. The app keeps that list itself.', { title: Title }, attempt(async ({ title }) => {
