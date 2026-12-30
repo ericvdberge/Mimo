@@ -1,6 +1,6 @@
 import type { CompanionBackend, CompanionEvent, CompanionRequest, Ears } from '#shared/companion'
 import { phrasesFor } from '#shared/phrases'
-import { createDemoArtifact, FAILING_TESTS, type SampleType } from '~/composables/artifacts/demo'
+import { createDemoArtifact, createDemoPlan, FAILING_TESTS, PLAN_LENGTH, type SampleType } from '~/composables/artifacts/demo'
 import { createDemoWalk, FIXABLE, FIXED } from '~/composables/artifacts/demo-walk'
 
 /** Resolves after `ms`, or rejects as soon as the signal aborts. */
@@ -14,11 +14,12 @@ function pause(ms: number, signal: AbortSignal) {
   })
 }
 
-type Scenario = SampleType | 'failure' | 'walk'
+type Scenario = SampleType | 'failure' | 'walk' | 'plan'
 
 /** First match wins, so the more specific words come first. */
 const INTENTS: [RegExp, Scenario][] = [
   [/\bpr\b|\bpull[ -]?request|\breview\b.*\b(branch|\d+)\b/i, 'walk'],
+  [/\bbrowser\b|\btest ?plan/i, 'plan'],
   [/\b(fail\w*|error\w*|broke\w*|break\w*|bugs?|wrong|crash\w*)\b/i, 'failure'],
   [/\b(reviews?|comments?|feedback|remarks?)\b/i, 'review'],
   [/\b(diffs?|code|chang\w*|commits?|patch|git)\b/i, 'git-diff'],
@@ -62,6 +63,10 @@ const SCRIPT: Record<Scenario, { steps: string[]; line: string }> = {
     steps: ['Reading 9 files', 'Working out what belongs together'],
     line: 'First, what it’s about. How did it go before, and how does it go now?',
   },
+  'plan': {
+    steps: ['Reading how watering works', 'Making a test plan'],
+    line: 'I’ll water a plant the way you would. Watch along.',
+  },
   'failure': {
     steps: ['Running the watering tests', 'Hmm, looking closer'],
     line: 'One test broke. The can keeps pouring after you let go.',
@@ -78,6 +83,7 @@ const TRANSCRIPT = 'Show me how the new watering flow feels'
 /** Plays back scripted answers. Nothing leaves the browser and no model is involved. */
 export function createMockCompanion(): CompanionBackend {
   let turn = 0
+  let plans = 0
 
   async function* respond(request: CompanionRequest, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
     if (request.comment) return yield* handle(request.comment, request.language, signal)
@@ -102,6 +108,18 @@ export function createMockCompanion(): CompanionBackend {
     }
     if (scenario === 'walk') {
       yield { type: 'walk', walk: createDemoWalk() }
+      return
+    }
+    if (scenario === 'plan') {
+      const id = `demo-plan-${++plans}`
+      yield { type: 'present', artifact: createDemoPlan(id, -1) }
+      await pause(2600, signal)
+      for (let at = 0; at <= PLAN_LENGTH; at++) {
+        yield { type: 'update', artifact: createDemoPlan(id, at) }
+        if (at < PLAN_LENGTH) await pause(1700, signal)
+      }
+      yield { type: 'state', state: 'SUCCESS' }
+      yield { type: 'say', text: 'It all works. The fern isn’t thirsty any more.' }
       return
     }
     yield { type: 'present', artifact: createDemoArtifact(scenario) }

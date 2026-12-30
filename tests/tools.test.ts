@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import type { ReviewComment } from '../shared/artifact.ts'
+import type { Artifact, ReviewComment } from '../shared/artifact.ts'
 import { mimo } from '../server/agents/mimo.ts'
 import { saveProgress } from '../server/utils/reviews.ts'
+import { beginStep, forgotten } from '../server/utils/test-plan.ts'
 import { aJob, aProject } from './a-job.ts'
 
 const scene = { line: 'How it goes', steps: [{ icon: 'person', who: 'You', does: 'click' }, { icon: 'server', who: 'The server', does: 'answers' }] }
@@ -72,6 +73,60 @@ test('use_browser goes nowhere without a yes', async () => {
   const { kind, what, always } = heard('ask')[0]!.question
   assert.deepEqual([kind, what, always], ['site', 'https://shop.example.com/cart', 'shop.example.com'])
   assert.deepEqual([job.sites.size, job.sitesForNow.size, job.journal.length], [0, 0, 0])
+})
+
+test('a test plan shows every step as it goes, and only what really happened', async () => {
+  const place = aProject()
+  const { use, heard, job } = await aJob(place)
+  const plan = { title: 'Ordering', steps: ['Open the shop', 'Order', 'Pay'].map(name => ({ name, expect: 'It works' })) }
+  const shown = (artifact?: Artifact) => (artifact?.type === 'test-results' ? artifact.data.suites[0]!.cases.map(({ status }) => status).join(' ') : '')
+  const now = () => shown(heard('update').at(-1)?.artifact)
+
+  assert.match((await use('use_browser', { address: '/', test: 1 })).text, /no test plan/)
+  await use('make_test_plan', plan)
+  assert.equal(shown(heard('present')[0]?.artifact), 'waiting waiting waiting')
+  assert.match((await use('check_test_step', { step: 1, result: 'passed', seen: 'Fine' })).text, /not done step 1/)
+  assert.match((await use('check_test_step', { step: 4, result: 'skipped', seen: 'Fine' })).text, /no step 4/)
+  assert.deepEqual(heard('update'), [])
+
+  const first = beginStep(job, 1)
+  assert.equal(now(), 'running waiting waiting')
+  assert.match((await use('check_test_step', { step: 1, result: 'passed', seen: 'Fine' })).text, /not seen the page/)
+  first.seen = true
+  assert.match((await use('check_test_step', { step: 1, result: 'passed', seen: 'Fine' })).text, /Still to do: 2, 3/)
+  beginStep(job, 2)
+  assert.equal(now(), 'passed running waiting')
+
+  // Going on without a result would leave the panel behind.
+  job.tests.plan!.tried.get(2)!.seen = true
+  assert.throws(() => beginStep(job, 3), /Step 2 has no result yet/)
+  assert.match((await use('use_browser', { address: '/' })).text, /set test to the number.*Still to do: 2, 3/)
+  assert.match(forgotten(job)!, /step 2, 3 has no result/)
+  // At a login page it did not see the step, so it may wait for them.
+  beginStep(job, 2)
+  assert.equal(forgotten(job), undefined)
+
+  // They had to log in, so it goes on in another request. The plan comes along.
+  job.remember('44444444-4444-4444-8444-444444444444')
+  const later = await aJob(place, { session: '44444444-4444-4444-8444-444444444444' })
+  assert.equal(forgotten(later.job), undefined)
+  beginStep(later.job, 3)
+  assert.equal(shown(later.heard('present')[0]?.artifact), 'passed waiting running')
+  assert.equal(later.heard('present')[0]!.artifact.id, heard('present')[0]!.artifact.id)
+  await later.use('check_test_step', { step: 3, result: 'skipped', seen: 'Nothing to pay' })
+  beginStep(later.job, 2)
+  assert.deepEqual(later.heard('state'), [])
+  assert.match((await later.use('check_test_step', { step: 2, result: 'failed', seen: 'An error' })).text, /1 passed, 1 failed, 1 skipped/)
+  assert.deepEqual(later.heard('state').map(({ state }) => state), ['ERROR'])
+  assert.equal(shown(heard('present')[0]?.artifact), 'waiting waiting waiting')
+})
+
+test('a test plan is as long as it needs to be', async () => {
+  const { use, heard } = await aJob(aProject())
+  assert.match((await use('make_test_plan', { title: 'All of it', steps: Array.from({ length: 60 }, (_, i) => ({ name: `Step ${i + 1}`, expect: 'It works' })) })).text, /with 60 steps/)
+  const plan = heard('present')[0]?.artifact
+  assert.ok(plan?.type === 'test-results')
+  assert.equal(plan.data.suites[0]!.cases.length, 60)
 })
 
 test('show_activity lists what was done', async () => {

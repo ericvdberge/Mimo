@@ -38,6 +38,14 @@ test('a page that comes back hears what matters, and then the rest', async () =>
   assert.equal(turn.look().seen.at(-1), null)
 })
 
+test('a page that comes back sees a test plan as it is now', () => {
+  const update = (id: string, title: string) => ({ type: 'update', artifact: { id, title } }) as CompanionEvent
+  const turn = begin('plan')
+  for (const event of [update('a', 'one'), update('b', 'one'), update('a', 'two')]) turn.emit(event)
+  assert.deepEqual(turn.look().seen, [update('b', 'one'), update('a', 'two')])
+  turn.end()
+})
+
 test('stops when told to, and when nobody comes back', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const told = begin('told')

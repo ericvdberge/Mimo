@@ -61,7 +61,7 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
   <img src="docs/steps.webp" width="100%" alt="Mimo in five poses: it listens, thinks, works, opens a drawer and hands over a finished test report">
 </p>
 
-- Type a request and press Enter. Words like *PR 12*, *diff*, *tests*, *review*, *screenshot*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
+- Type a request and press Enter. Words like *PR 12*, *diff*, *tests*, *review*, *screenshot*, *browser*, *live*, *status* or *broke* choose the scenario. Anything else walks through them in turn.
 - Switch on the microphone and just talk. It stays on: Mimo looks up when you start, answers when you stop, and goes on listening. Talk through its answer to interrupt. Without the voice installed you get one simulated sentence instead.
 - Press the hand next to the microphone and [use your hands](#with-your-hands): point at a line, pinch, say what should be different, and hold up a thumb.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
@@ -115,7 +115,7 @@ Three rules hold it together:
 | what changed | the git diff |
 | a film | a recording of the app being used, with chapters |
 | to try it yourself | the running app |
-| to test something on your test environment | what it found there, and a picture |
+| to test something in the browser | a test plan, with every step ticked off while Mimo does it |
 | a review of a pull request or a branch | the changes, divided into parts to go through together |
 | what it did | the steps so far |
 
@@ -154,6 +154,13 @@ Mimo has a browser window that you share. It opens on your screen, you log in th
 1. Put the address in an `atelier.json` in the project: `{ "site": "https://test.example.com" }`. Or just name it when you ask.
 2. Say *test on the test environment whether I can place an order*. Mimo asks whether it may work on that site, and the window opens.
 3. If you have to log in, Mimo waits. Log in in the window, with whatever your company asks for, and say you are done.
+
+Mimo first makes a plan and hands it to you in the tests panel: the steps, and what should happen at each. Then it does them one by one in the window, and you see which one it is on, what passed, what failed and what it saw. The app itself can be tested this way too: *test in the browser whether the timer stops*.
+
+- A plan has as many steps as it takes. The list scrolls along with the step Mimo is on, unless you scroll away to read something.
+- A step only passes after Mimo really did it and saw the page. What it saw there is its own judgement.
+- If a step fails, Mimo goes on with the rest, and skips what can no longer be tried.
+- If it has to stop halfway, for a login or because you pressed **Stop**, it can go on with the same plan. Just ask.
 
 - The login stays, also after you close the window or restart Mimo, until the site itself ends it. Every project has its own.
 - It is not the browser you use every day. Mimo cannot reach what you are logged in to there.

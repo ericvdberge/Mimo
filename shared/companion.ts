@@ -87,6 +87,8 @@ export type CompanionEvent =
   | { type: 'activity'; text: string }
   /** Resolves once the mascot has finished handing the artifact over. */
   | { type: 'present'; artifact: Artifact }
+  /** Something that was handed over is different now. It changes where it is, and nothing is handed over again. */
+  | { type: 'update'; artifact: Artifact }
   /**
    * Answers a comment. `changes` is the diff it was placed on, as it is now.
    * In a walk that can be more than one part, so there it is `parts`.

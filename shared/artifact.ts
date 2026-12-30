@@ -55,17 +55,24 @@ export interface ScreenshotData {
   height: number
 }
 
-export type TestStatus = 'passed' | 'failed' | 'skipped'
+/** `waiting` and `running` are only for a plan that is being carried out. */
+export type TestStatus = 'passed' | 'failed' | 'skipped' | 'waiting' | 'running'
 
 export interface TestCase {
   name: string
   status: TestStatus
   ms: number
   error?: string
+  /** What should happen, for a step of a plan. */
+  expect?: string
+  /** What Mimo saw when it did. */
+  note?: string
 }
 
 export interface TestResultsData {
   command: string
+  /** Set when these are the steps Mimo goes through in the browser, instead of tests in the code. */
+  plan?: boolean
   suites: { file: string; cases: TestCase[] }[]
 }
 

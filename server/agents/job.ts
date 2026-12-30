@@ -5,6 +5,7 @@ import { phrasesFor, type Words, wordsIn } from '#shared/phrases'
 import type { Finishing } from '../utils/finishing'
 import type { Project } from '../utils/project'
 import { findWalk, isLive, type OpenWalk, placeComments } from '../utils/walks'
+import type { TestPlan } from '../utils/test-plan'
 import type { Turn } from './turn'
 
 /** Everything an agent and its tools need to know about the request they work on. They look nowhere else. */
@@ -20,6 +21,8 @@ export interface Job {
   /** The same for sites in the shared browser window, and the sites that are fine for this one request. */
   sites: Set<string>
   sitesForNow: Set<string>
+  /** What is being tested in the browser. */
+  tests: { plan?: TestPlan }
   /** The comment it is about, the diff from before anything was done about it, and the files changed for it. */
   comment?: NonNullable<Turn['comment']> & { before: string; touched: Set<string> }
   /** The walk that comment belongs to. */
@@ -41,7 +44,7 @@ export interface Job {
 }
 
 /** What is kept of each conversation, by session. */
-const conversations = new Map<string, Pick<Job, 'journal' | 'commands' | 'sites'>>()
+const conversations = new Map<string, Pick<Job, 'journal' | 'commands' | 'sites' | 'tests'>>()
 
 /**
  * Comments being dealt with: the diff from when each came in, and the files
@@ -52,7 +55,7 @@ const pending = new Map<string, { before: string; touched: Set<string> }>()
 /** Gets everything together for one request. */
 export async function openJob(turn: Turn, project: Project, report: (event: CompanionEvent) => void, signal: AbortSignal, takesLong: () => void): Promise<Job> {
   const { language, project: projectId } = turn
-  const kept = (turn.session && conversations.get(turn.session)) || { journal: [], commands: new Set<string>(), sites: new Set<string>() }
+  const kept = (turn.session && conversations.get(turn.session)) || { journal: [], commands: new Set<string>(), sites: new Set<string>(), tests: {} }
   const { journal } = kept
   if (turn.comment && !pending.has(turn.comment.id)) {
     pending.set(turn.comment.id, { before: (await project.changes()).patch, touched: new Set() })

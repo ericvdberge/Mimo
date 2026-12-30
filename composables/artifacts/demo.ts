@@ -183,6 +183,25 @@ export const FAILING_TESTS: TestResultsData = {
       }),
 }
 
+const step = (name: string, expect: string, note: string, ms: number) => ({ name, expect, note, ms })
+
+/** A test in the browser, and what comes of every step. */
+const STEPS = [
+  step('Open the plant shelf', 'Three plants, the thirstiest first', 'The fern is thirsty and comes first.', 1400),
+  step('Open the fern', 'A sheet to water it opens', 'The sheet opens, with an empty glass.', 900),
+  step('Tap the water button', 'A short tap does nothing', 'The glass stays empty.', 700),
+  step('Hold the button until it is full', 'The glass fills up while you hold', 'It fills up, and stops when I let go.', 2600),
+  step('Go back to the shelf', 'The fern is not thirsty any more', 'The fern has moved to the end.', 1100),
+]
+
+/** That plan while Mimo is on step `at`, counted from 0. Past the last one, it is done. */
+export function createDemoPlan(id: string, at: number): Artifact {
+  const cases = STEPS.map(({ name, expect, note, ms }, i): TestCase =>
+    i < at ? { name, expect, note, ms, status: 'passed' } : { name, expect, ms: 0, status: i === at ? 'running' : 'waiting' })
+  return { id, type: 'test-results', title: 'Watering a plant', detail: 'Moss', isDemo: true, data: { command: '', plan: true, suites: [{ file: 'Watering a plant', cases }] } }
+}
+export const PLAN_LENGTH = STEPS.length
+
 /** What there is a sample of. The panels of a walk belong together, so those are in `demo-walk.ts`. */
 export type SampleType = Exclude<ArtifactType, 'story' | 'parts'>
 
