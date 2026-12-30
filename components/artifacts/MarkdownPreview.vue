@@ -10,7 +10,10 @@ const props = defineProps<{
   project?: string
   /** The review it belongs to, which may be about another version than the folder holds. */
   walk?: string
+  /** True when the folder holds something else, so nothing in here can be changed. */
+  fixed?: boolean
 }>()
+const emit = defineEmits<{ tick: [line: number, done: boolean, undo: () => void] }>()
 
 const phrases = usePhrases()
 
@@ -20,7 +23,7 @@ const phrases = usePhrases()
  * no styles or class names that could dress up as part of the app, no forms.
  */
 const ALLOWED_TAGS = ['a', 'abbr', 'b', 'blockquote', 'br', 'center', 'code', 'dd', 'del', 'details', 'div', 'dl', 'dt', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'li', 'mark', 'ol', 'p', 'pre', 's', 'samp', 'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul', 'var']
-const ALLOWED_ATTR = ['align', 'alt', 'colspan', 'data-changed', 'height', 'href', 'open', 'rowspan', 'src', 'start', 'title', 'width']
+const ALLOWED_ATTR = ['align', 'alt', 'colspan', 'data-changed', 'data-done', 'data-task', 'height', 'href', 'open', 'rowspan', 'src', 'start', 'title', 'width']
 
 const addressOf = (path: string) => `/api/projects/${props.project}/file?${new URLSearchParams({ path, ...(props.walk && { walk: props.walk }) })}`
 
@@ -40,31 +43,41 @@ function clean(html: string) {
     if (path) image.src = addressOf(path)
     else image.replaceWith(image.alt)
   }
+  for (const task of body.querySelectorAll<HTMLElement>('[data-task]')) {
+    const box = body.ownerDocument.createElement('input')
+    box.type = 'checkbox'
+    box.dataset.task = task.dataset.task
+    box.toggleAttribute('checked', task.dataset.done !== undefined)
+    box.disabled = !canTick.value
+    box.setAttribute('aria-label', task.parentElement?.textContent?.trim() ?? '')
+    task.replaceWith(box)
+  }
   return body.innerHTML
 }
 
-/** The whole file, once it is here. */
-const text = ref<string | null>(null)
-const loading = ref(!!props.project)
-let latest = 0
+/** The changes together with the whole file, once that is here. They only change together, so nothing jumps in between. */
+const loaded = shallowRef<{ file: DiffFile; text: string | null }>()
 watch(() => props.file, async (file) => {
-  if (!props.project) return
-  const mine = ++latest
-  const found = await $fetch<string>(addressOf(file.path), { responseType: 'text' }).catch(() => null)
-  if (mine !== latest) return
-  text.value = found
-  loading.value = false
+  const text = props.project ? await $fetch<string>(addressOf(file.path), { responseType: 'text' }).catch(() => null) : null
+  if (file === props.file) loaded.value = { file, text }
 }, { immediate: true })
 
-const shown = computed(() => textOf(props.file, text.value))
+const shown = computed(() => loaded.value && textOf(loaded.value.file, loaded.value.text))
+/** Tasks can be ticked in what the folder holds. In a sample there is only the diff, and that will do. */
+const canTick = computed(() => (props.project ? !!shown.value?.whole && !props.fixed : props.file.isNew))
 /** In a new file everything is new, so nothing in it is marked. */
-const page = computed(() => clean(renderMarkdown(shown.value.text, props.file.isNew ? undefined : shown.value.changed)))
+const page = computed(() => shown.value && clean(renderMarkdown(shown.value.text, props.file.isNew ? undefined : shown.value.changed)))
+
+function onChange({ target }: Event) {
+  const box = target as HTMLInputElement
+  emit('tick', Number(box.dataset.task), box.checked, () => { box.checked = !box.checked })
+}
 </script>
 
 <template>
-  <div v-if="!loading" class="px-6 py-3 font-sans">
+  <div v-if="shown" class="px-6 py-3 font-sans">
     <p v-if="!shown.whole && !file.isNew" class="pb-3 text-[13px] text-soft">{{ phrases.ui.passages }}</p>
-    <article class="page" v-html="page" />
+    <article class="page" @change="onChange" v-html="page" />
   </div>
 </template>
 
@@ -79,6 +92,9 @@ const page = computed(() => clean(renderMarkdown(shown.value.text, props.file.is
 .page :deep(ul) { padding-left: 1.5em; list-style: disc; }
 .page :deep(ol) { padding-left: 1.5em; list-style: decimal; }
 .page :deep(li) { margin-block: 0.25em; }
+.page :deep(li:has(> p > input)) { list-style: none; }
+.page :deep(input) { width: 15px; height: 15px; margin: 0 5px 0 -20px; vertical-align: -2px; accent-color: var(--color-violet); }
+.page :deep(input:enabled) { cursor: pointer; }
 .page :deep(li > :is(p, ul, ol)) { margin-block: 0.25em; }
 .page :deep(a[href]) { color: var(--color-violet); text-decoration: underline; text-underline-offset: 2px; }
 .page :deep(blockquote) { padding-left: 1em; border-left: 3px solid var(--color-lavender); color: var(--color-soft); }

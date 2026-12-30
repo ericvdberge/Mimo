@@ -1,6 +1,6 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { readFile, realpath } from 'node:fs/promises'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -87,9 +87,24 @@ export class Project {
         execFile('git', ['show', `${commit}:./${local}`], { cwd: this.root, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, timeout: 30_000 }, (error, out) => (error ? fail(error) : done(out)))
       })
     }
-    const inside = relative(await realpath(this.root), await realpath(join(this.root, local)))
+    return readFile(this.real(local))
+  }
+
+  /** Changes one line of a file in the folder, counted from 1. In one go, so two at once cannot undo each other. */
+  editLine(path: string, line: number, edit: (text: string) => string | null) {
+    const file = this.real(path)
+    const lines = readFileSync(file, 'utf8').split('\n')
+    const now = edit(lines[line - 1] ?? '')
+    if (now === null) throw new Error('That line is different by now.')
+    writeFileSync(file, lines.with(line - 1, now).join('\n'))
+  }
+
+  /** Where a file really is, if that is inside the project. */
+  private real(path: string) {
+    const file = realpathSync(resolve(this.root, path))
+    const inside = relative(realpathSync(this.root), file)
     if (inside.startsWith('..') || isAbsolute(inside)) throw new Error('Only files inside the project are available here.')
-    return readFile(join(this.root, local))
+    return file
   }
 
   /** Everything that is not committed yet, new files included. */

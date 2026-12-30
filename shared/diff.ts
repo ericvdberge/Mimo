@@ -23,6 +23,12 @@ export interface DiffFile {
 /** Files that are written to be read as a page, not as code. */
 export const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path)
 
+/** Ticks a task in markdown, such as `- [ ] water the fern`, or takes the tick away. Null if this line is not a task. */
+export function setTask(line: string, done: boolean) {
+  const task = /^([\s>]*(?:(?:[-*+]|\d+[.)])\s+)+\[)[ x](\]\s.*)$/is.exec(line)
+  return task && `${task[1]}${done ? 'x' : ' '}${task[2]}`
+}
+
 /** Reads the output of `git diff`. Covers edits, additions and deletions of text files. */
 export function parseUnifiedDiff(patch: string): DiffFile[] {
   const files: DiffFile[] = []

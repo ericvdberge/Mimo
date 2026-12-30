@@ -28,10 +28,8 @@ export default defineEventHandler(async (event) => {
   const project = findProject(id)
   const type = TYPES[extname(path).toLowerCase()]
   if (!project || !type) throw missing()
-  // After a restart the review is only on disk, until someone asks for it.
-  if (walkId && !findWalk(walkId)) lastWalk(project, id)
-  const walk = walkId ? findWalk(walkId) : undefined
-  if (walkId && walk?.project !== project) throw missing()
+  const walk = walkId ? walkIn(project, id, walkId) : undefined
+  if (walkId && !walk) throw missing()
   const commit = walk && !await isLive(walk) ? walk.head : undefined
   const bytes = await project.read(path, commit).catch(() => { throw missing() })
   setResponseHeaders(event, {

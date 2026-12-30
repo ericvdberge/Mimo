@@ -177,6 +177,7 @@ Every comment is a request that is billed, like a message. Comments are not kept
 A markdown file opens as a page: the whole file, with tables, lists and pictures, and with what is new marked, unless the whole file is new. The button above it switches to the changed lines and back.
 
 - Comments go on the lines, and so do lines that were taken out. If Mimo noted something in a file, it opens on its lines.
+- Click a checkbox to tick it off. That changes the file in your folder right away, without asking Mimo. In a pull request that is not in your folder you can only look.
 - If the file has moved on since the diff was made, you see only the text around the changes.
 - Pictures from the project are shown. Of those from the web you only see the description, because loading them would tell someone else that you are reading.
 - Scripts, styles and forms inside the markdown are left out.

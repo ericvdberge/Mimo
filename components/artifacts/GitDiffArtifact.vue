@@ -46,6 +46,7 @@ async function copy() {
 // Comments ----------------------------------------------------------------
 const review = useReviewStore()
 const artifacts = useArtifactsStore()
+const workspace = useWorkspaceStore()
 const { takeOut } = useArtifacts()
 
 const list = computed(() => review.reviewOf(props.artifact))
@@ -94,6 +95,15 @@ const views = reactive(new Map<string, 'page' | 'lines'>())
 const hasPage = computed(() => !!file.value && isMarkdown(file.value.path) && file.value.hunks.some(hunk => hunk.lines.some(line => line.kind !== 'remove')))
 /** Markdown opens as a page, unless there is something to read at its lines. */
 const asPage = computed(() => hasPage.value && (views.get(file.value!.path) ?? (threads.value.size ? 'lines' : 'page')) === 'page')
+/** Waits for the one before it, so the last answer is also the newest. */
+let ticking: Promise<unknown> = Promise.resolve()
+function tick(line: number, done: boolean, undo: () => void) {
+  const { path } = file.value!
+  ticking = ticking.then(() => review.tick(props.artifact, path, line, done)).catch(() => {
+    undo()
+    workspace.say(phrases.value.failed)
+  })
+}
 function toggleView() {
   views.set(file.value!.path, asPage.value ? 'lines' : 'page')
   code.value?.scrollTo({ top: 0, left: 0 })
@@ -183,7 +193,7 @@ function onArrow(event: KeyboardEvent, step: number) {
     <div ref="code" class="well scroll-quiet @container min-h-0 flex-1 overflow-auto py-2 font-mono text-[12.5px] leading-[21px]" tabindex="0" :aria-label="file?.path" @stretch="onStretch">
       <p v-if="!file" class="grid h-full place-items-center px-6 text-center font-sans text-[14px] text-soft">{{ phrases.ui.noChanges }}</p>
       <p v-else-if="emptiness" class="grid h-full place-items-center px-6 text-center font-sans text-[14px] text-balance text-soft">{{ emptiness }}</p>
-      <MarkdownPreview v-else-if="asPage" :key="file.path" :file="file" :project="artifact.project" :walk="artifact.data.part?.walk" :style="{ zoom }" />
+      <MarkdownPreview v-else-if="asPage" :key="file.path" :file="file" :project="artifact.project" :walk="artifact.data.part?.walk" :fixed="!!part && !walks.walks[artifact.data.part!.walk]?.live" :style="{ zoom }" @tick="tick" />
       <div v-else class="w-max min-w-full" :style="{ zoom, '--zoom': zoom }">
         <p v-if="file.from" class="sticky left-0 w-fit px-4 pb-2 font-sans text-[13px] text-soft">{{ phrases.moved(file.from) }}</p>
         <section v-for="(hunk, h) in file.hunks" :key="h" :class="{ 'mt-3': h > 0 && !hunk.follows }">

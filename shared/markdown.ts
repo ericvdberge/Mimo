@@ -18,7 +18,9 @@ export function renderMarkdown(text: string, changed: ReadonlySet<number> = new 
     // The text of a short list item gets an element too, or there is nothing to mark.
     if (token.type.startsWith('paragraph_')) token.hidden = false
     const first = tokens[i - 2]?.type === 'list_item_open' && token.children?.[0]
-    if (first) first.content = first.content.replace(/^\[ \]\s/, '☐ ').replace(/^\[x\]\s/i, '☑ ')
+    const task = first && /^\[([ x])\]\s+(.*)/i.exec(first.content)
+    // Only a mark with the line it is on. The page makes a real checkbox of it, once the rest is cleaned.
+    if (task) Object.assign(first, { type: 'html_inline', content: `<span data-task="${token.map![0] + 1}"${task[1] === ' ' ? '' : ' data-done=""'}></span> ${reader.utils.escapeHtml(task[2]!)}` })
     if (!token.map || !['paragraph_open', 'heading_open', 'tr_open', 'fence', 'code_block'].includes(token.type)) continue
     const [from, to] = token.map
     if ([...changed].some(line => line > from && line <= to)) token.attrSet('data-changed', '')
