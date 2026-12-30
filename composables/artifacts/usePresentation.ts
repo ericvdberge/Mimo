@@ -135,7 +135,10 @@ export function usePresentation() {
   /** The signature move. Resolves when the panel is open and in the mascot's hands. */
   async function present(artifact: Artifact) {
     finishNow()
-    if (artifacts.panel(artifact.id)) return bringBack(artifact.id)
+    if (artifacts.panel(artifact.id)) {
+      artifacts.add(artifact)
+      return bringBack(artifact.id)
+    }
 
     setState('PRESENTING')
     if (stage.engine && !still()) stage.engine.action.offer = 0

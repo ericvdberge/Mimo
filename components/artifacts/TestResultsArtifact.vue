@@ -10,10 +10,10 @@ const count = (status: TestStatus) => cases.value.filter(c => c.status === statu
 const passed = computed(() => count('passed'))
 const failed = computed(() => count('failed'))
 const skipped = computed(() => count('skipped'))
-const duration = computed(() => {
-  const ms = cases.value.reduce((sum, c) => sum + c.ms, 0)
-  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`
-})
+/** How much of a plan has a result. Tests in the code always have one. */
+const checked = computed(() => passed.value + failed.value + skipped.value)
+const timeOf = (ms: number) => (props.artifact.data.plan || ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`)
+const duration = computed(() => timeOf(cases.value.reduce((sum, c) => sum + c.ms, 0)))
 
 const onlyFailed = ref(false)
 const suites = computed(() => onlyFailed.value
@@ -22,11 +22,27 @@ const suites = computed(() => onlyFailed.value
       .filter(s => s.cases.length)
   : props.artifact.data.suites)
 
-const MARK: Record<TestStatus, { icon: Component; tone: string }> = {
+const MARK: Record<TestStatus, { icon?: Component; tone: string }> = {
   passed: { icon: Check, tone: 'bg-sage-mist text-sage' },
   failed: { icon: X, tone: 'bg-rose-mist text-rose' },
   skipped: { icon: Minus, tone: 'bg-ink/6 text-soft' },
+  waiting: { tone: 'open' },
+  running: { tone: 'busy bg-lavender/35' },
 }
+
+/** Keeps the step Mimo is on in view, without moving anything around the list. */
+const list = useTemplateRef<HTMLElement>('list')
+const running = computed(() => cases.value.findIndex(c => c.status === 'running'))
+watch([running, () => props.settled], async ([at]) => {
+  if (at < 0 || !list.value) return
+  await nextTick()
+  const row = list.value?.querySelector<HTMLElement>('[aria-current=step]')
+  if (!row || !list.value) return
+  const box = list.value.getBoundingClientRect()
+  const { top, bottom } = row.getBoundingClientRect()
+  // Mimo's hands scale the panel while it is handed over, so only the direction counts.
+  if (top < box.top || bottom > box.bottom) list.value.scrollTo({ top: row.offsetTop - list.value.clientHeight / 3, behavior: 'smooth' })
+}, { immediate: true, flush: 'post' })
 </script>
 
 <template>
@@ -34,7 +50,8 @@ const MARK: Record<TestStatus, { icon: Component; tone: string }> = {
     <div class="px-3 pt-1">
       <div class="flex items-baseline justify-between gap-4">
         <p class="text-[24px] tracking-[-0.03em]">
-          <template v-if="failed">{{ phrases.failedOf(failed, cases.length) }}</template>
+          <span v-if="checked < cases.length" role="status">{{ phrases.testedOf(checked, cases.length) }}</span>
+          <template v-else-if="failed">{{ phrases.failedOf(failed, cases.length) }}</template>
           <template v-else>{{ phrases.tally(passed, 0) }}</template>
         </p>
         <p class="text-[13px] text-soft tabular-nums">
@@ -46,7 +63,7 @@ const MARK: Record<TestStatus, { icon: Component; tone: string }> = {
           v-for="(test, i) in cases"
           :key="i"
           class="tick flex-1 rounded-full"
-          :class="{ passed: 'bg-[#9cc3a5]', failed: 'bg-[#d98a83]', skipped: 'bg-ink/12' }[test.status]"
+          :class="{ passed: 'bg-[#9cc3a5]', failed: 'bg-[#d98a83]', skipped: 'bg-ink/12', waiting: 'bg-ink/6', running: 'bg-lavender' }[test.status]"
           :style="{ transitionDelay: settled ? `${i * 28}ms` : '0ms', transform: settled ? 'none' : 'scaleX(0)' }"
         />
       </div>
@@ -55,20 +72,21 @@ const MARK: Record<TestStatus, { icon: Component; tone: string }> = {
       </button>
     </div>
 
-    <div class="well scroll-quiet min-h-0 flex-1 overflow-y-auto px-3 py-2" tabindex="0" aria-label="Test cases">
+    <div ref="list" class="well scroll-quiet relative min-h-0 flex-1 overflow-y-auto px-3 py-2" tabindex="0" :aria-label="artifact.data.plan ? artifact.title : 'Test cases'">
       <details v-for="suite in suites" :key="suite.file" open class="group py-1">
-        <summary class="cursor-pointer list-none truncate rounded-lg py-1 font-mono text-[12px] text-soft hover:text-ink">{{ suite.file }}</summary>
+        <summary v-show="!artifact.data.plan" class="cursor-pointer list-none truncate rounded-lg py-1 font-mono text-[12px] text-soft hover:text-ink">{{ suite.file }}</summary>
         <ul>
-          <li v-for="test in suite.cases" :key="test.name" class="py-[5px]">
+          <li v-for="(test, i) in suite.cases" :key="i" class="py-[5px]" :aria-current="test.status === 'running' ? 'step' : undefined">
             <div class="flex items-center gap-2.5">
               <span class="grid size-[18px] shrink-0 place-items-center rounded-full" :class="MARK[test.status].tone">
-                <component :is="MARK[test.status].icon" :size="11" :stroke-width="2.75" />
+                <component :is="MARK[test.status].icon" v-if="MARK[test.status].icon" :size="11" :stroke-width="2.75" />
                 <span class="sr-only">{{ phrases.ui[test.status] }}</span>
               </span>
-              <span class="min-w-0 flex-1 text-[14px] leading-snug" :class="test.status === 'skipped' && 'text-soft'">{{ test.name }}</span>
-              <span v-if="test.status !== 'skipped'" class="font-mono text-[12px] text-soft tabular-nums">{{ test.ms }}ms</span>
+              <span class="min-w-0 flex-1 text-[14px] leading-snug" :class="['skipped', 'waiting'].includes(test.status) && 'text-soft'">{{ test.name }}</span>
+              <span v-if="test.status === 'passed' || test.status === 'failed'" class="font-mono text-[12px] text-soft tabular-nums">{{ timeOf(test.ms) }}</span>
             </div>
-            <pre v-if="test.error" class="mt-2 mb-1 ml-7 rounded-xl bg-rose-mist/70 px-3 py-2.5 font-mono text-[12px] leading-[1.55] whitespace-pre-wrap text-[#7d3832]">{{ test.error }}</pre>
+            <p v-if="test.note || (test.expect && !test.error)" class="mt-0.5 ml-7 text-[13px] leading-snug text-soft">{{ test.note ?? test.expect }}</p>
+            <pre v-if="test.error" class="mt-2 mb-1 ml-7 rounded-xl bg-rose-mist/70 px-3 py-2.5 whitespace-pre-wrap text-[#7d3832]" :class="artifact.data.plan ? 'font-sans text-[13px] leading-snug' : 'font-mono text-[12px] leading-[1.55]'">{{ test.error }}</pre>
           </li>
         </ul>
       </details>
@@ -78,5 +96,16 @@ const MARK: Record<TestStatus, { icon: Component; tone: string }> = {
 
 <style scoped>
 .tick { transform-origin: left; transition: transform 0.5s var(--ease-out-soft); }
+.open { box-shadow: inset 0 0 0 1.5px var(--color-line); }
+.busy::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-violet);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+@keyframes breathe { 50% { transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .busy::before { animation: none; } }
 summary::-webkit-details-marker { display: none; }
 </style>

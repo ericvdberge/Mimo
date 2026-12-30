@@ -27,6 +27,14 @@ export const useArtifactsStore = defineStore('artifacts', () => {
     else items.value[at] = artifact
   }
 
+  /** Nobody is working on a step any more, however that ended. */
+  function restSteps() {
+    for (const item of items.value) {
+      if (item.type !== 'test-results' || !item.data.plan) continue
+      for (const step of item.data.suites.flatMap(suite => suite.cases)) if (step.status === 'running') step.status = 'waiting'
+    }
+  }
+
   function open(id: string): OpenPanel {
     const existing = panel(id)
     if (existing) return existing
@@ -64,5 +72,5 @@ export const useArtifactsStore = defineStore('artifacts', () => {
     if (target && target.order !== topOrder.value) target.order = ++topOrder.value
   }
 
-  return { items, panels, heldId, byId, stowed, panel, add, open, close, forget, forgetProject, setDock, setExpanded, raise }
+  return { items, panels, heldId, byId, stowed, panel, add, restSteps, open, close, forget, forgetProject, setDock, setExpanded, raise }
 })

@@ -160,6 +160,10 @@ export function useCompanion() {
         if (workspace.caption.tone === 'activity') workspace.say('')
         await present(event.artifact)
         break
+      case 'update':
+        // You may have thrown it away in the meantime.
+        if (artifacts.byId.has(event.artifact.id)) artifacts.add(event.artifact)
+        break
       case 'walk':
         aside = null
         if (workspace.caption.tone === 'activity') workspace.say('')
@@ -227,6 +231,7 @@ export function useCompanion() {
   function cancel() {
     turn?.abort(new DOMException('Cancelled', 'AbortError'))
     turn = null
+    artifacts.restSteps()
     unanswered = null
     workspace.busy = false
     workspace.questions = []
@@ -388,6 +393,7 @@ export function useCompanion() {
     } finally {
       if (turn === controller) {
         turn = null
+        artifacts.restSteps()
         unanswered = null
         workspace.busy = false
         workspace.questions = []

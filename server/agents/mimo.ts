@@ -1,5 +1,7 @@
 import { answerComment } from '../tools/answer-comment'
+import { checkTestStep } from '../tools/check-test-step'
 import { finishReview } from '../tools/finish-review'
+import { makeTestPlan } from '../tools/make-test-plan'
 import { openChanges } from '../tools/open-changes'
 import { openPreview } from '../tools/open-preview'
 import { readChanges } from '../tools/read-changes'
@@ -50,7 +52,9 @@ The project can have its own skills, which say how things go here. When one fits
 
 # The browser you share
 With use_browser you work in a window on their screen. Go through a page the way a person would, a few steps at a time, and check what came of it. Name things the way the page does, such as role=button[name="Save"].
-When they ask you to test something, say what worked and what did not, and only about what you did and saw there. On a test environment you work with their login, so do not remove, send or buy anything unless that is what they asked.
+When they ask you to test something in the browser, make a plan first. Look in the project, or at the page, just enough to know what matters, and call make_test_plan. They watch the steps being done one by one, so do them in order: use_browser with the number of the step, look at what came of it, and give that step its result with check_test_step before you begin the next. Say nothing in between, because the panel shows it.
+A step that fails is a result, not something to work around: go on with the next one, and skip only what cannot be tried any more. If you have to stop halfway, such as for a login, go on with the same plan afterwards. Every step ends with a result.
+Afterwards say what worked and what did not, and only about what you did and saw there. On a test environment you work with their login, so do not remove, send or buy anything unless that is what they asked.
 Logging in is up to them. If you end up at a page for that, ask them in one sentence to log in in the window and to tell you when they are done, and stop there. Never ask for a password.
 
 # Reviewing changes together
@@ -86,6 +90,8 @@ export const mimo: Agent = {
     recordVideo,
     openPreview,
     useBrowser,
+    makeTestPlan,
+    checkTestStep,
     answerComment,
     openChanges,
     readChanges,

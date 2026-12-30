@@ -76,9 +76,11 @@ export function stopTurns() {
 
 /** Nobody wants to see every step again: only what was handed over, and how things are now. */
 export function whatMatters(events: CompanionEvent[], isOpen: (question: string) => boolean) {
-  const last = new Map(events.map((event, i) => [event.type, i]))
+  // Every panel has a last version of its own.
+  const kind = (event: CompanionEvent) => (event.type === 'update' ? event.artifact.id : event.type)
+  const last = new Map(events.map((event, i) => [kind(event), i]))
   return events.filter((event, i) => {
     if (event.type === 'ask') return isOpen(event.question.id)
-    return ['state', 'say', 'activity', 'session'].includes(event.type) ? last.get(event.type) === i : true
+    return ['state', 'say', 'activity', 'session', 'update'].includes(event.type) ? last.get(kind(event)) === i : true
   })
 }
