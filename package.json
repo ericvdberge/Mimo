@@ -23,7 +23,9 @@
     "@mediapipe/tasks-vision": "0.10.35",
     "@pinia/nuxt": "^1.0.4",
     "@tresjs/core": "^5.13.0",
+    "dompurify": "^3.5.2",
     "gsap": "^3.15.1",
+    "markdown-it": "^15.3.0",
     "nuxt": "^3.21.11",
     "pinia": "^4.1.1",
     "playwright-core": "^1.63.0",
@@ -34,6 +36,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.20.8",
     "@types/three": "^0.188.0",
     "tailwindcss": "^4.3.5",

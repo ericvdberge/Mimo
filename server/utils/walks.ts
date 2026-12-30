@@ -262,7 +262,14 @@ export function lastWalk(project: Project, projectId: string): SavedWalk | null 
   return { walk: walks.get(walk.id)!.walk, progress }
 }
 
-/** The lines of a file's diff with the numbers they have in the old and the new file. */
+/** A walk in this project. After a restart it is only on disk, until someone asks for it. */
+export function walkIn(project: Project, projectId: string, id: string) {
+  if (!walks.has(id)) lastWalk(project, projectId)
+  const walk = walks.get(id)
+  return walk?.project === project ? walk : undefined
+}
+
+/** Something was fixed for a comment on `part`. with the numbers they have in the old and the new file. */
 function numbered(file: ChangedFile) {
   return file.hunks.flatMap((hunk) => {
     let [old, now] = [hunk.old, hunk.new]

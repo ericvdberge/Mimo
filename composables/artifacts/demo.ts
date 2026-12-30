@@ -84,6 +84,34 @@ index 0000000..c03ab57
 +  function stop() { isPouring.value = false; pause() }
 +  return { amount, isPouring, start, stop }
 +}
+diff --git a/docs/watering.md b/docs/watering.md
+new file mode 100644
+index 0000000..5d1c2ae
+--- /dev/null
++++ b/docs/watering.md
+@@ -0,0 +1,22 @@
++# Hold to water
++
++Watering works by **pressing and holding**. Let go when it looks right.
++
++| Plant | Thirst | Hold for |
++| --- | --- | ---: |
++| Fern | 0.30 l | 0.7 s |
++| Monstera | 0.45 l | 1.1 s |
++
++## Good to know
++
++- [x] A tap that is too short does nothing
++- [x] It never pours past 120% of the goal
++- [ ] Buzz when the goal is reached
++
++> A phone call in the middle of a pour throws the water away.
++
++The speed is set in \`usePour\`:
++
++\`\`\`ts
++usePour({ target: () => plant.thirst, rate: 0.42 })
++\`\`\`
 diff --git a/tests/watering.spec.ts b/tests/watering.spec.ts
 index 71d02ae..f5be840 100644
 --- a/tests/watering.spec.ts

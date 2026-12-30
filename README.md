@@ -66,6 +66,7 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
 - Press the hand next to the microphone and [use your hands](#with-your-hands): point at a line, pinch, say what should be different, and hold up a thumb.
 - Open **Demo**, bottom right, to present any sample or set any state. Keys 1 to 7 also switch states.
 - Drag a panel by its title bar, or focus the title bar and use the arrow keys. Double-click it to expand.
+- Markdown in a diff opens as a page. The button above it switches between the page and the changed lines.
 - Click a line number in the diff to leave a comment. Mimo takes them one by one, also the ones you add while it is busy.
 - Put a panel away and it goes back into its drawer. **Drawers**, bottom left, lists what is in there and takes it out again. Pictures and films live in the top one, changes, tests and reviews in the middle, the running app and the notes at the bottom.
 - Tap Mimo.
@@ -172,6 +173,16 @@ Click a line number in a diff and write what should be different. Your comment j
 - **See all** hands you the whole list, which also lives in the middle drawer.
 
 Every comment is a request that is billed, like a message. Comments are not kept when you reload the page, except those in a review. They stay on this machine, unless you send them along at the end of a review.
+
+### Markdown
+
+A markdown file opens as a page: the whole file, with tables, lists and pictures, and with what is new marked, unless the whole file is new. The button above it switches to the changed lines and back.
+
+- Comments go on the lines, and so do lines that were taken out. If Mimo noted something in a file, it opens on its lines.
+- Click a checkbox to tick it off. That changes the file in your folder right away, without asking Mimo. In a pull request that is not in your folder you can only look.
+- If the file has moved on since the diff was made, you see only the text around the changes.
+- Pictures from the project are shown. Of those from the web you only see the description, because loading them would tell someone else that you are reading.
+- Scripts, styles and forms inside the markdown are left out.
 
 ### Going through a pull request together
 
