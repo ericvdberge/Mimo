@@ -53,7 +53,7 @@ The practice project is always on the list. To put another folder in its place, 
 
 You can also install one part: `npm run setup voice`, `gestures`, `browser` or `playground`. Speech and gestures work without Claude too.
 
-For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. Tests: `npm test`. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
+For a production build: `npm run build`, then `npm run preview`. Type checking: `npm run typecheck`. Tests: `npm test`, which needs Node 22.15 or later. `npm run preview` reads `.env`; if you start the server another way, set the variables yourself.
 
 ## Try it
 
@@ -90,7 +90,7 @@ server/
   agents/                   running Claude: the request, the job, what Mimo is told and may do
   tools/                    what Mimo can do, one file per tool
   utils/                    the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
-tests/                      the diffs, dividing them into parts, gestures, commands that never end, letting Mimo do everything, and whose voice it is
+tests/                      the diffs, dividing them into parts, gestures, commands that never end, letting Mimo do everything, whose voice it is, and the agent and its tools
 playground/                 the practice project, copied to .playground by the setup
 public/demo/                sample media, and the small app inside the live preview
 ```
@@ -266,7 +266,7 @@ Mimo says what has to happen, and the project knows how. So first see whether a 
 1. Write it in a file of its own in `server/tools/`, with `defineTool`. It has a name, a description for Claude, what Mimo says while it is busy, its input, and what it does. Everything it needs is in the job it gets.
 2. Add it to the tools of Mimo in `server/agents/mimo.ts`.
 
-`server/tools/show-changes.ts` is a short one to start from. Nothing in there may be about one platform.
+`server/tools/show-changes.ts` is a short one to start from. Nothing in there may be about one platform. `tests/tools.test.ts` tries the tools on a real folder, the way Claude would use them.
 
 ## Add an artifact type
 
