@@ -44,7 +44,7 @@ async function runAgent({ instructions, builtIn, tools }: Agent, job: Job, turn:
         resume: turn.session,
         abortController,
         model: companionModel || undefined,
-        systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions(allowsEverything()) },
+        systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions(allowsEverything(), !!project.copyOf) },
         tools: builtIn(job.live),
         skills: 'all',
         mcpServers: { stage: serveTools(tools, job) },

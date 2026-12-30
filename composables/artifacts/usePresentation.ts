@@ -144,6 +144,8 @@ export function usePresentation() {
     if (stage.engine && !still()) stage.engine.action.offer = 0
     artifacts.add(artifact)
     await makeRoom()
+    // You went on to another Mimo in the meantime, so it stays in the drawer.
+    if (!artifacts.isHere(artifact)) return
 
     waiting.add(artifact.id)
     const panel = artifacts.open(artifact.id)

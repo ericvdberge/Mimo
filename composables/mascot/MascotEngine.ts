@@ -174,6 +174,12 @@ export class MascotEngine {
     this.place.scale.snap(scale)
   }
 
+  /** Another Mimo takes over the stage: it comes riding in from the side. */
+  arrive(coat: { paint: string; front: string }) {
+    this.rig.repaint(coat)
+    if (this.motion === 1 && this.placed) this.place.x.snap(this.placeTarget.x - 5)
+  }
+
   /** A friendly prod: it sinks on its springs and everything rattles. */
   boop() {
     this.poke.velocity = -2.6 * (this.motion < 1 ? 0.3 : 1)

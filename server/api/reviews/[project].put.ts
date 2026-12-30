@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ENDINGS, type Progress } from '#shared/review'
+import { findPlace } from '../../orchestrator/desks'
 
 const Body = z.object({
   walk: z.string().uuid(),
@@ -17,7 +18,7 @@ const Body = z.object({
 /** Saves how far someone is with a review: what they have seen, and every comment. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'project')!
-  if (!findProject(id)) throw createError({ statusCode: 404, statusMessage: 'That project is not open' })
+  if (!findPlace(id)) throw createError({ statusCode: 404, statusMessage: 'That project is not open' })
   const { walk, progress } = await readValidatedBody(event, Body.parse)
   saveProgress(id, walk, progress as Progress)
   return sendNoContent(event)

@@ -9,7 +9,7 @@ import { gsap } from 'gsap'
 const workspace = useWorkspaceStore()
 const stage = useStage()
 const { relayout } = usePresentation()
-const { connect } = useCompanion()
+const { connect, goTo } = useCompanion()
 const { stop: closeCamera } = useGestures()
 
 /** Without a canvas there is no render loop, so the panels borrow GSAP's. */
@@ -26,7 +26,9 @@ function onResize() {
 }
 
 function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') workspace.popover = null
+  if (event.key !== 'Escape') return
+  if (workspace.popover) workspace.popover = null
+  else if (workspace.overview) void goTo(workspace.deskId)
 }
 
 onMounted(() => {
@@ -47,19 +49,26 @@ onBeforeUnmount(() => {
 <template>
   <main class="fixed inset-0 isolate overflow-hidden">
     <div class="ambience absolute inset-0" aria-hidden="true" />
-    <MascotController @view="relayout(false)" />
-    <MascotCaption />
-    <ArtifactPresentation />
+    <div class="contents" :inert="workspace.overview">
+      <MascotController @view="relayout(false)" />
+      <MascotCaption />
+      <ArtifactPresentation />
+    </div>
+    <Transition name="pop"><DeskOverview v-if="workspace.overview" /></Transition>
     <WorkspaceHeader />
 
     <footer class="pointer-events-none absolute inset-x-0 bottom-0 z-50 flex items-end justify-between gap-4 px-7 pb-7 max-lg:flex-col max-lg:items-center max-lg:gap-3 max-lg:pb-5">
       <div class="flex flex-1 items-end gap-3 max-lg:hidden">
         <Transition name="pop"><HandMirror v-if="workspace.watching" class="pointer-events-auto" /></Transition>
-        <ArtifactDrawers class="pointer-events-auto" />
+        <ArtifactDrawers v-if="!workspace.overview" class="pointer-events-auto" />
       </div>
       <ConversationInput class="pointer-events-auto" />
-      <div class="pointer-events-auto flex flex-1 justify-end max-lg:hidden"><DemoControls /></div>
-      <div class="pointer-events-auto flex w-[min(620px,calc(100vw-32px))] justify-between lg:hidden">
+      <div class="flex flex-1 flex-col items-end gap-3 max-lg:hidden">
+        <DeskKnock class="pointer-events-auto" />
+        <DemoControls v-if="!workspace.overview" class="pointer-events-auto" />
+      </div>
+      <DeskKnock class="pointer-events-auto order-first lg:hidden" />
+      <div v-if="!workspace.overview" class="pointer-events-auto flex w-[min(620px,calc(100vw-32px))] justify-between lg:hidden">
         <ArtifactDrawers />
         <DemoControls />
       </div>

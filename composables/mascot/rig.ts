@@ -68,6 +68,8 @@ export interface MascotRig {
   shadow: Mesh
   eyes: EyeRig[]
   arms: { left: ArmRig; right: ArmRig }
+  /** Paints the drawers and the hood in other colours. */
+  repaint: (coat: { paint: string; front: string }) => void
   dispose: () => void
 }
 
@@ -153,6 +155,16 @@ export function createMascotRig(): MascotRig {
   const front = enamel(color.front, 23, 0.7)
   const plain = new MeshPhysicalMaterial({ color: color.paint, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.5, envMapIntensity: 1.3 })
   const hood = enamel(color.paint, 5, 0.5, { side: DoubleSide })
+  /** The worn spots are in the texture, so another colour goes over it as a tint. */
+  const tint = (from: string, to: string) => {
+    const [a, b] = [new Color(from), new Color(to)]
+    return b.setRGB(b.r / a.r, b.g / a.g, b.b / a.b)
+  }
+  const repaint: MascotRig['repaint'] = (coat) => {
+    for (const material of [paint, hood]) material.color.copy(tint(color.paint, coat.paint))
+    front.color.copy(tint(color.front, coat.front))
+    plain.color.set(coat.paint)
+  }
   const metal = new MeshStandardMaterial({ color: color.metal, metalness: 0.85, roughness: 0.34, envMapIntensity: 2 })
   const brass = new MeshStandardMaterial({ color: color.brass, metalness: 0.9, roughness: 0.3, envMapIntensity: 2 })
   const rubber = new MeshStandardMaterial({ color: color.rubber, roughness: 0.9 })
@@ -383,6 +395,7 @@ export function createMascotRig(): MascotRig {
     shadow,
     eyes: L.eyes.map(createEye),
     arms: { left: createArm(1), right: createArm(-1) },
+    repaint,
     dispose: () => disposeTree(root),
   }
 }

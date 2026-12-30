@@ -1,5 +1,5 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import { open, perform, settle, type Step } from './browser'
 
@@ -136,6 +136,12 @@ export async function useWindow(id: string, { address, steps, may, own, signal }
       },
     },
   }
+}
+
+/** Closes the window of something that is over, and forgets its logins. */
+export async function closeWindow(id: string) {
+  await windows.get(id)?.then(({ context }) => context.close()).catch(() => {})
+  rmSync(join(LOGINS, id), { recursive: true, force: true })
 }
 
 export async function closeWindows() {

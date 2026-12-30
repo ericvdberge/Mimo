@@ -13,6 +13,8 @@ const Settings = z.object({
   name: z.string().optional(),
   /** Starts the app on {port}. */
   dev: z.string().default('npx vite --host 127.0.0.1 --port {port} --strictPort'),
+  /** Gets a fresh copy of the project ready, such as `npm ci`. Without it, a copy borrows the installed packages. */
+  setup: z.string().optional(),
   /** Writes a Vitest or Jest JSON report to {report}. */
   test: z.string().default('npx vitest run --reporter=json --outputFile={report}'),
   /** A test environment, or another address where the app can be used. */
@@ -42,22 +44,42 @@ function plainEnvironment() {
 export class Project {
   readonly root: string
   readonly name: string
+  /** The folder this is a copy of, if it is one. How to run it is up to that one. */
+  readonly copyOf?: string
   private readonly settings: z.infer<typeof Settings>
   /** Where its app runs, once Mimo has used it in the browser. */
   host?: string
   private app: { process: ChildProcess; url: string } | null = null
   private starting: Promise<string> | null = null
 
-  constructor(folder: string) {
+  constructor(folder: string, copyOf?: string) {
+    this.copyOf = copyOf
     this.root = resolve(folder)
-    const file = join(this.root, 'atelier.json')
+    const home = copyOf ?? this.root
+    const file = join(home, 'atelier.json')
     this.settings = Settings.parse(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {})
-    this.name = this.settings.name ?? basename(this.root)
+    this.name = this.settings.name ?? basename(home)
   }
 
   /** Where its test environment is, if it has one. */
   get site() {
     return this.settings.site
+  }
+
+  get setup() {
+    return this.settings.setup
+  }
+
+  /** Runs the command that gets a fresh copy ready. */
+  async setUp() {
+    if (!this.settings.setup) return
+    const run = this.spawn(this.settings.setup)
+    let output = ''
+    run.stdout?.on('data', (data) => { output = (output + data).slice(-2000) })
+    run.stderr?.on('data', (data) => { output = (output + data).slice(-2000) })
+    const timer = setTimeout(() => this.kill(run), 15 * 60_000)
+    const code = await new Promise((done, fail) => run.on('error', fail).on('close', done)).finally(() => clearTimeout(timer))
+    if (code !== 0) throw new Error(output)
   }
 
   /** A short path for showing, or null when it lies outside the project. */

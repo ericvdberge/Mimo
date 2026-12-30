@@ -15,9 +15,12 @@ export const useArtifactsStore = defineStore('artifacts', () => {
   const topOrder = ref(1)
 
   const byId = computed(() => new Map(items.value.map(item => [item.id, item])))
-  /** Every project has its own things in the drawers. Samples are always there. */
+  /** Which Mimo a sample is from. Samples belong to no project. */
+  const makers = ref<Record<string, string>>({})
+  /** Every Mimo has its own drawers. */
+  const isHere = (item: Artifact) => (item.project ? item.project === workspace.project?.id : (makers.value[item.id] ?? workspace.deskId) === workspace.deskId)
   const stowed = computed(() => items.value.filter(item =>
-    !panels.value.some(p => p.id === item.id) && (!item.project || item.project === workspace.project?.id)))
+    !panels.value.some(p => p.id === item.id) && isHere(item)))
 
   const panel = (id: string) => panels.value.find(p => p.id === id)
 
@@ -27,10 +30,10 @@ export const useArtifactsStore = defineStore('artifacts', () => {
     else items.value[at] = artifact
   }
 
-  /** Nobody is working on a step any more, however that ended. */
-  function restSteps() {
+  /** Nobody is working on a step in this project any more, however that ended. */
+  function restSteps(project?: string) {
     for (const item of items.value) {
-      if (item.type !== 'test-results' || !item.data.plan) continue
+      if (item.project !== project || item.type !== 'test-results' || !item.data.plan) continue
       for (const step of item.data.suites.flatMap(suite => suite.cases)) if (step.status === 'running') step.status = 'waiting'
     }
   }
@@ -72,5 +75,5 @@ export const useArtifactsStore = defineStore('artifacts', () => {
     if (target && target.order !== topOrder.value) target.order = ++topOrder.value
   }
 
-  return { items, panels, heldId, byId, stowed, panel, add, restSteps, open, close, forget, forgetProject, setDock, setExpanded, raise }
+  return { items, panels, heldId, byId, stowed, makers, isHere, panel, add, restSteps, open, close, forget, forgetProject, setDock, setExpanded, raise }
 })

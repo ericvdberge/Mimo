@@ -24,7 +24,7 @@ const tone = computed(() => ({
     aria-live="polite"
   >
     <Transition name="say" mode="out-in">
-      <p :key="workspace.caption.id" class="text-balance" :class="tone">
+      <p :key="`${workspace.deskId}-${workspace.caption.id}`" class="text-balance" :class="tone">
         {{ workspace.caption.text }}<span v-if="workspace.caption.tone === 'activity'" class="dots" aria-hidden="true"><i /><i /><i /></span>
       </p>
     </Transition>

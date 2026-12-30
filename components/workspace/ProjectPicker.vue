@@ -67,7 +67,7 @@ const name = computed(() => path.value.trim().split(/[\\/]/).filter(Boolean).at(
             </span>
             <Check v-if="project.id === workspace.project?.id" :size="17" class="mr-1.5 shrink-0 text-violet" />
           </button>
-          <IconButton v-if="!project.fixed && project.id !== workspace.project?.id" :icon="X" size="sm" :label="phrases.ui.forget(project.name)" class="mr-1.5" @click="forget(project)" />
+          <IconButton v-if="!project.fixed && project.id !== workspace.project?.id && !workspace.desks.some(desk => desk.copyOf === project.id)" :icon="X" size="sm" :label="phrases.ui.forget(project.name)" class="mr-1.5" @click="forget(project)" />
         </li>
       </ul>
       <p v-if="workspace.busy" class="px-3 pt-2 pb-2.5 text-[13px] leading-snug text-soft">{{ phrases.ui.stillWorking }}</p>

@@ -1,4 +1,4 @@
-import type { CompanionBackend, CompanionEvent, CompanionRequest, Ears } from '#shared/companion'
+import type { Answer, CompanionBackend, CompanionEvent, CompanionRequest, Ears } from '#shared/companion'
 import { phrasesFor } from '#shared/phrases'
 import { createDemoArtifact, createDemoPlan, FAILING_TESTS, PLAN_LENGTH, type SampleType } from '~/composables/artifacts/demo'
 import { createDemoWalk, FIXABLE, FIXED } from '~/composables/artifacts/demo-walk'
@@ -14,11 +14,12 @@ function pause(ms: number, signal: AbortSignal) {
   })
 }
 
-type Scenario = SampleType | 'failure' | 'walk' | 'plan'
+type Scenario = SampleType | 'failure' | 'walk' | 'plan' | 'question'
 
 /** First match wins, so the more specific words come first. */
 const INTENTS: [RegExp, Scenario][] = [
   [/\bpr\b|\bpull[ -]?request|\breview\b.*\b(branch|\d+)\b/i, 'walk'],
+  [/\b(push|install|deploy|publish)\w*\b/i, 'question'],
   [/\bbrowser\b|\btest ?plan/i, 'plan'],
   [/\b(fail\w*|error\w*|broke\w*|break\w*|bugs?|wrong|crash\w*)\b/i, 'failure'],
   [/\b(reviews?|comments?|feedback|remarks?)\b/i, 'review'],
@@ -67,6 +68,10 @@ const SCRIPT: Record<Scenario, { steps: string[]; line: string }> = {
     steps: ['Reading how watering works', 'Making a test plan'],
     line: 'I’ll water a plant the way you would. Watch along.',
   },
+  'question': {
+    steps: ['Checking what is ready'],
+    line: 'Done. As far as samples go, that is.',
+  },
   'failure': {
     steps: ['Running the watering tests', 'Hmm, looking closer'],
     line: 'One test broke. The can keeps pouring after you let go.',
@@ -84,6 +89,7 @@ const TRANSCRIPT = 'Show me how the new watering flow feels'
 export function createMockCompanion(): CompanionBackend {
   let turn = 0
   let plans = 0
+  const waiting = new Map<string, (answer: Answer) => void>()
 
   async function* respond(request: CompanionRequest, signal: AbortSignal): AsyncGenerator<CompanionEvent> {
     if (request.comment) return yield* handle(request.comment, request.language, signal)
@@ -98,6 +104,20 @@ export function createMockCompanion(): CompanionBackend {
     for (const step of steps) {
       yield { type: 'activity', text: step }
       await pause(1500, signal)
+    }
+
+    if (scenario === 'question') {
+      const id = crypto.randomUUID()
+      const answer = new Promise<Answer>((resolve, reject) => {
+        waiting.set(id, resolve)
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+      yield { type: 'state', state: 'LISTENING' }
+      yield { type: 'ask', question: { id, kind: 'command', what: 'git push origin watering', why: 'Puts the watering flow where the others can see it.' } }
+      if (await answer === 'no') return yield { type: 'say', text: 'Okay, I’ll leave it.' }
+      yield { type: 'say', text: line }
+      yield { type: 'state', state: 'SUCCESS' }
+      return
     }
 
     yield { type: 'say', text: line }
@@ -129,7 +149,7 @@ export function createMockCompanion(): CompanionBackend {
     }
   }
 
-  return { respond }
+  return { respond, answer: async (question, answer) => waiting.get(question)?.(answer) }
 }
 
 /** Goes through the motions of a comment. There is no code behind the samples, and the answer says so. One fix is written out, to show how it looks. */

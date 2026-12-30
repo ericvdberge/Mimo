@@ -123,7 +123,7 @@ export function useWalk() {
     if (!done) return
     walk.ending = ending
     walk.sent = link ?? walk.sent ?? walk.pull?.url
-    setState('SUCCESS')
+    if (workspace.isHere(workspace.deskIn(walk.project))) setState('SUCCESS')
   }
 
   return { begin, goBackTo, showParts, storyDone, openPart, finishPart, showRest, finished }

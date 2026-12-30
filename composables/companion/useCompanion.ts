@@ -1,5 +1,6 @@
 import type { Artifact, ReviewComment } from '#shared/artifact'
 import type { Answer, CompanionBackend, CompanionEvent, CompanionRequest, CompanionStatus, Ears, Heard, ProjectInfo, Question } from '#shared/companion'
+import { COLORS, type DeskInfo, titleOf } from '#shared/desk'
 import { parseUnifiedDiff } from '#shared/diff'
 import { guessLanguage } from '#shared/phrases'
 import { type Ending, outgoing } from '#shared/review'
@@ -9,15 +10,16 @@ import { isEcho, isHum, yesOrNo } from './hearing'
 import { createEars, MicrophoneError } from './listen'
 import { createMockCompanion, createSampleEars } from './mock'
 import { Speaker } from './speaker'
+import { createDesk, type Desk, MINE } from '~/composables/useWorkspaceStore'
 
 /** Answers whatever is about sample content, also while a real companion is connected. */
 const samples: CompanionBackend = createMockCompanion()
-let backend = samples
 let ears: Ears = createSampleEars()
 /** One conversation per project, so you can go back and carry on where you were. */
 const conversations = new Map<string, CompanionBackend>()
 const speaker = import.meta.client ? new Speaker() : null
-let turn: AbortController | null = null
+/** What every Mimo is working on, by desk. */
+const turns = new Map<string, AbortController>()
 let ear: AbortController | null = null
 /** Progress that came in while Mimo was talking. It would cut the sentence short, so it waits. */
 let aside: string | null = null
@@ -31,11 +33,17 @@ let dictating = false
 let unanswered: Pick<CompanionRequest, 'text' | 'attachments'> | null = null
 /** That same request, if you went on talking while Mimo was still thinking about it. */
 let firstHalf: Pick<CompanionRequest, 'text' | 'attachments'> | null = null
+/** Projects and copies whose review was brought back already. */
+const reviewed = new Set<string>()
+/** What the server still knows of the jobs from before a reload, by desk. */
+const missed = new Map<string, Unfinished>()
 
 /** Remembers across visits that the microphone was left on. */
 const MICROPHONE = 'mimo-microphone'
 /** Remembers the project: for this tab, and the last one for a new tab. */
 const PROJECT = 'mimo-project'
+/** Remembers which Mimo you were with, for this tab. */
+const DESK = 'mimo-desk'
 
 /** How a request ended, and the last thing Mimo said about it. */
 interface Ended { outcome: 'done' | 'failed' | 'stopped'; said: string }
@@ -57,10 +65,10 @@ export function useCompanion() {
 
   /** Finds out who is there. Without a server, or a companion set up on it, the samples stay. */
   async function connect() {
-    watch(free, (isFree, _, onCleanup) => {
-      if (!isFree) return
+    watch(() => free.value.map(({ id }) => id).join(), (ids, _, onCleanup) => {
+      if (!ids) return
       // A beat, so you can see how the last one ended.
-      const beat = setTimeout(() => void takeNext(), 900)
+      const beat = setTimeout(() => free.value.forEach(desk => void takeNext(desk)), 900)
       onCleanup(() => clearTimeout(beat))
     }, { flush: 'sync' })
     workspace.connection = 'connecting'
@@ -78,7 +86,12 @@ export function useCompanion() {
       workspace.connection = 'connected'
       if (project) {
         workIn(project)
-        await goOnWith(project)
+        for (const desk of status.desks) addDesk(desk)
+        const last = workspace.desks.find(({ id }) => id === sessionStorage.getItem(DESK))
+        if (last) workspace.deskId = last.id
+        // The others go on behind your back.
+        for (const desk of workspace.desks) if (!workspace.isHere(desk)) void goOn(desk)
+        await goOnWith(workspace.desk)
       }
     }
     else workspace.connection = 'demo'
@@ -86,42 +99,160 @@ export function useCompanion() {
   }
 
   /** After a reload: brings back the review you were on, and whatever Mimo was still doing for you. */
-  async function goOnWith(project: ProjectInfo) {
+  async function goOnWith(desk: Desk) {
+    const { project } = desk
+    if (!project) return
+    reviewed.add(project.id)
     const review = await saved.load(project.id)
     // You may have been quicker.
-    if (workspace.project?.id !== project.id) return
+    if (!workspace.isHere(desk) || desk.project?.id !== project.id) return void goOn(desk)
     if (review) {
       walks.sessions[project.id] ??= review.progress?.session
       void walk.goBackTo(review)
     }
-    const left = unfinishedTurn()
-    if (left?.project === project.id && !workspace.busy) void resume(left)
+    void goOn(desk)
   }
 
-  function workIn(project: ProjectInfo) {
+  /** Picks up what a Mimo was doing when the page was reloaded. */
+  async function goOn(desk: Desk) {
+    const left = desk.project && !desk.busy && (unfinishedTurn(desk.project.id) ?? missed.get(desk.id))
+    missed.delete(desk.id)
+    if (left) await resume(left, desk)
+  }
+
+  function converse(place: string) {
     const memory = {
-      get session() { return walks.sessions[project.id] },
-      set session(id) { walks.sessions[project.id] = id },
+      get session() { return walks.sessions[place] },
+      set session(id) { walks.sessions[place] = id },
     }
-    backend = conversations.get(project.id) ?? createClaudeCompanion(project.id, memory)
-    conversations.set(project.id, backend)
-    workspace.project = project
+    if (!conversations.has(place)) conversations.set(place, createClaudeCompanion(place, memory))
+  }
+  const backendOf = (desk: Desk) => (desk.project && conversations.get(desk.project.id)) || samples
+
+  /** Green goes to work in a project, in your own folder. */
+  function workIn(project: ProjectInfo) {
+    converse(project.id)
+    workspace.desks[0]!.project = project
     sessionStorage.setItem(PROJECT, project.id)
     localStorage.setItem(PROJECT, project.id)
   }
 
   /** Goes over to another project. What is on stage goes into the drawers of the one it belongs to. */
   function switchProject(project: ProjectInfo) {
-    // Leaving halfway through a change would stop it there.
-    if (workspace.busy || project.id === workspace.project?.id) return
+    // Leaving halfway through a change would stop it there. And a copy is a copy of one project.
+    if (workspace.busy || workspace.desk.copyOf || project.id === workspace.project?.id) return
     hush()
     said = ''
     workspace.messages = []
+    workspace.desk.toShow = []
     void clearStage()
-    const isNew = !conversations.has(project.id)
     workIn(project)
     workspace.say(phrases.value.switched(project.name))
-    if (isNew) void goOnWith(project)
+    if (!reviewed.has(project.id)) void goOnWith(workspace.desk)
+  }
+
+  /** Puts a Mimo with a job next to the others. */
+  function addDesk({ id, color, title, project, session, turn }: Omit<DeskInfo, 'project'> & { project?: ProjectInfo }) {
+    if (project) {
+      converse(id)
+      walks.sessions[id] ??= session
+      if (turn) missed.set(id, { id: turn, project: id })
+    }
+    workspace.desks.push(createDesk({ id, color, title, copyOf: project?.id, project: project ? { ...project, id } : null }, phrases.value.newHere))
+    return workspace.desks.at(-1)!
+  }
+
+  /** You stop looking at the Mimo in front of you. It goes on with what it was doing. */
+  function lookAway() {
+    hush()
+    said = ''
+    unanswered = firstHalf = null
+    // Half a sentence was not meant for the next one.
+    if (workspace.hearing) workspace.draft = ''
+    workspace.hearing = false
+    workspace.popover = null
+    workspace.desk.pose = mascot.state
+  }
+
+  function showAll() {
+    if (workspace.overview) return
+    lookAway()
+    workspace.overview = true
+  }
+
+  /** Another Mimo comes to stand in front of you, with what it made in the meantime. */
+  async function goTo(id: string) {
+    const desk = workspace.desks.find(desk => desk.id === id)
+    if (!desk || workspace.isHere(desk)) return
+    const same = desk === workspace.desk
+    if (!workspace.overview) lookAway()
+    workspace.popover = null
+    if (!same) {
+      workspace.desk.left = artifacts.heldId ?? artifacts.panels.at(-1)?.id
+      const cleared = clearStage()
+      workspace.deskId = id
+      workspace.overview = false
+      sessionStorage.setItem(DESK, id)
+      setState(desk.busy ? desk.pose : 'IDLE')
+      // It takes a moment to ride in.
+      await Promise.all([cleared, new Promise(resolve => setTimeout(resolve, mascot.reducedMotion ? 0 : 700))])
+      if (!workspace.isHere(desk)) return
+    }
+    workspace.overview = false
+    if (desk.busy) setState(desk.pose)
+    else rest()
+
+    const { news } = desk
+    desk.news = null
+    const shows = desk.toShow.splice(0)
+    if (desk.project && !reviewed.has(desk.project.id)) await goOnWith(desk)
+    // The last thing goes in your hands. Whatever came before it is in the drawers already.
+    for (const [index, event] of shows.entries()) {
+      if (!workspace.isHere(desk)) {
+        desk.toShow.unshift(...shows.slice(index))
+        return
+      }
+      if (event.type === 'walk' || index === shows.length - 1) await dispatch(event, desk)
+    }
+    if (!shows.length && desk.left && !artifacts.panels.length && artifacts.byId.has(desk.left)) await present(artifacts.byId.get(desk.left)!)
+    if (workspace.isHere(desk) && !desk.busy && news === 'done' && !artifacts.heldId) setState('SUCCESS')
+  }
+
+  /** The colour of the next Mimo, if there is one left. */
+  const nextColor = computed(() => COLORS.find(color => !workspace.desks.some(desk => desk.color === color)))
+
+  /** Gives a job to a Mimo that has none yet. It starts right away, and you stay where you are. */
+  async function begin(request: Pick<CompanionRequest, 'text' | 'attachments'>, project = workspace.desks[0]!.project?.id, spoken = false) {
+    const color = nextColor.value
+    const title = titleOf(request.text) || request.attachments[0]?.name.slice(0, 40)
+    if (!color || !title || workspace.opening) return false
+    workspace.opening = true
+    workspace.openingProblem = ''
+    try {
+      const desk = addDesk(workspace.connection === 'connected'
+        ? await $fetch<DeskInfo>('/api/desks', { method: 'POST', body: { project, title } })
+        : { id: crypto.randomUUID(), color, title })
+      if (desk.project) reviewed.add(desk.project.id)
+      void ask(desk, request, spoken)
+      return true
+    } catch (error) {
+      const { statusCode } = error as { statusCode?: number }
+      workspace.openingProblem = phrases.value.ui.noDesk[statusCode === 422 ? 'git' : statusCode === 409 ? 'full' : 'other']
+      return false
+    } finally {
+      workspace.opening = false
+    }
+  }
+
+  /** Ends a job. What was not taken over is thrown away with the copy. */
+  async function endDesk(desk: Desk) {
+    if (desk.id === MINE) return
+    cancel(desk)
+    if (desk.project) await $fetch(`/api/desks/${desk.id}`, { method: 'DELETE' })
+    if (desk === workspace.desk) await goTo(MINE)
+    artifacts.forgetProject(desk.id)
+    conversations.delete(desk.id)
+    workspace.desks = workspace.desks.filter(({ id }) => id !== desk.id)
   }
 
   /** The microphone was on last time. Browsers may want a click or a key press first, and until then Mimo hears nothing. */
@@ -143,7 +274,10 @@ export function useCompanion() {
   }
 
   /** Every event goes through here, whether it came from a backend or a demo button. */
-  async function dispatch(event: CompanionEvent) {
+  async function dispatch(event: CompanionEvent, desk = workspace.desk) {
+    if (event.type === 'state') desk.pose = event.state
+    if (event.type === 'present' && !event.artifact.project) artifacts.makers[event.artifact.id] = desk.id
+    if (!workspace.isHere(desk)) return behindYou(event, desk)
     switch (event.type) {
       case 'state':
         setState(event.state)
@@ -191,6 +325,42 @@ export function useCompanion() {
     }
   }
 
+  /** The same for a Mimo you are not looking at. It keeps quiet, and holds on to what it made until you are there. */
+  function behindYou(event: CompanionEvent, desk: Desk) {
+    switch (event.type) {
+      case 'say':
+        workspace.log('companion', event.text, false, desk)
+        workspace.say(event.text, 'reply', desk)
+        break
+      case 'activity':
+        workspace.say(event.text, 'activity', desk)
+        break
+      case 'present':
+      case 'walk':
+        if (event.type === 'present') artifacts.add(event.artifact)
+        desk.toShow.push(event)
+        break
+      case 'update':
+        if (artifacts.byId.has(event.artifact.id)) artifacts.add(event.artifact)
+        break
+      case 'comment':
+        review.answer(event)
+        break
+      case 'finished':
+        walk.finished(event)
+        break
+      case 'ask':
+        desk.questions.push(event.question)
+        workspace.log('companion', phrases.value.mayI, false, desk)
+        workspace.say(phrases.value.mayI, 'reply', desk)
+        break
+      case 'failed':
+        workspace.say(phrases.value.failed, 'reply', desk)
+        desk.pose = 'ERROR'
+        break
+    }
+  }
+
   /** Shows a line and, when asked to, speaks it. Waits its turn, but does not wait until it has been said. */
   async function say(text: string) {
     workspace.log('companion', text)
@@ -199,9 +369,11 @@ export function useCompanion() {
       workspace.say(text)
       return
     }
-    const mine = turn
+    const desk = workspace.desk
+    const mine = turns.get(desk.id)
     await speaker.quiet
-    if (mine !== turn) return
+    if (mine !== turns.get(desk.id)) return
+    if (!workspace.isHere(desk)) return workspace.say(text, 'reply', desk)
     // It does not talk over you.
     if (workspace.hearing) {
       workspace.say(text)
@@ -229,28 +401,44 @@ export function useCompanion() {
     aside = null
   }
 
-  function cancel() {
-    turn?.abort(new DOMException('Cancelled', 'AbortError'))
-    turn = null
-    artifacts.restSteps()
+  function cancel(desk = workspace.desk) {
+    turns.get(desk.id)?.abort(new DOMException('Cancelled', 'AbortError'))
+    turns.delete(desk.id)
+    artifacts.restSteps(desk.project?.id)
+    desk.busy = false
+    desk.questions = []
+    review.letGo(desk.project?.id)
+    if (desk !== workspace.desk) return
     unanswered = null
-    workspace.busy = false
-    workspace.questions = []
-    review.letGo()
     hush()
   }
 
   /** Says whether Mimo may do what it asked. */
-  async function answer(question: Question, reply: Answer) {
-    if (workspace.speaking) hush()
-    await backend.answer?.(question.id, reply)
-    workspace.questions = workspace.questions.filter(({ id }) => id !== question.id)
+  async function answer(question: Question, reply: Answer, desk = workspace.desk) {
+    if (workspace.speaking && workspace.isHere(desk)) hush()
+    await backendOf(desk).answer?.(question.id, reply)
+    desk.questions = desk.questions.filter(({ id }) => id !== question.id)
+  }
+
+  /** Has a Mimo work on a request, whether you are looking at it or not. */
+  function ask(desk: Desk, { text, attachments }: Pick<CompanionRequest, 'text' | 'attachments'>, spoken = false) {
+    workspace.log('user', text || attachments.map(a => a.name).join(', '), spoken, desk)
+    const request = { text, attachments, spoken, language: language.value }
+    return perform(signal => backendOf(desk).respond(request, signal), phrases.value.thinking, undefined, desk)
   }
 
   async function send(spoken = false) {
     let text = workspace.draft.trim()
     let { attachments } = workspace
     if (!text && !attachments.length) return
+    // With all of them in front of you, it is a job for a new one.
+    if (workspace.overview) {
+      workspace.hearing = false
+      if (!await begin({ text, attachments }, undefined, spoken)) return
+      workspace.draft = ''
+      workspace.attachments = []
+      return
+    }
     // Mimo asked something, and this is the answer. Anything else is a new message, which stops what it was doing.
     const [question] = workspace.questions
     const reply = question && !attachments.length && yesOrNo(text)
@@ -275,29 +463,31 @@ export function useCompanion() {
     // Sound has to be unlocked while this is still a click.
     if (workspace.voice) speaker?.prime()
 
-    workspace.log('user', text || attachments.map(a => a.name).join(', '), spoken)
     workspace.draft = ''
     workspace.attachments = []
-    const request = { text, attachments, spoken, language: language.value }
-    await perform(signal => backend.respond(request, signal), phrases.value.thinking)
+    await ask(workspace.desk, { text, attachments }, spoken)
   }
 
-  /** Mimo has its hands free, and there is a comment in line. */
-  const free = computed(() => !!review.next && !review.paused && !workspace.busy && !workspace.hearing && !workspace.speaking)
+  /** Every Mimo that has its hands free, and a comment in line. */
+  const free = computed(() => workspace.desks.filter((desk) => {
+    if (desk.busy || !review.nextOf(desk.project?.id)) return false
+    // Samples belong to no project, so those are for the one you are with.
+    return workspace.isHere(desk) ? !workspace.hearing && !workspace.speaking : !!desk.project
+  }))
 
   /** Deals with the next comment in line. Unlike a message, a comment never interrupts what Mimo is doing. */
-  async function takeNext() {
-    const comment = review.next
-    if (!comment || !free.value) return
+  async function takeNext(desk: Desk) {
+    const comment = review.nextOf(desk.project?.id)
+    if (!comment || !free.value.includes(desk)) return
     const { text } = comment.messages.at(-1)!
     const diff = comment.diff && artifacts.byId.get(comment.diff)
     const files = walks.partOf(comment.part)?.files ?? (diff && diff.type === 'git-diff' ? parseUnifiedDiff(diff.data.patch).map(file => file.path) : [])
     comment.status = 'working'
-    workspace.log('user', text)
+    workspace.log('user', text, false, desk)
 
-    const by = review.homeOf(comment)?.isDemo ? samples : backend
+    const by = review.homeOf(comment)?.isDemo ? samples : backendOf(desk)
     const request = { text, attachments: [], spoken: false, language: language.value, comment: { ...comment, files } }
-    wrapUp(comment, await perform(signal => by.respond(request, signal), phrases.value.remark))
+    wrapUp(comment, await perform(signal => by.respond(request, signal), phrases.value.remark, undefined, desk), desk)
   }
 
   /** Has Mimo put your verdict on the pull request, with what is still open. How that goes there is up to Claude. */
@@ -305,6 +495,7 @@ export function useCompanion() {
     const mine = walks.walks[id]
     if (!mine || workspace.busy) return
     if (mine.isDemo) return workspace.say(phrases.value.sampleSend)
+    const backend = backendOf(workspace.desk)
     hush()
     mine.finishing = ending
     mine.problem = undefined
@@ -326,80 +517,98 @@ export function useCompanion() {
   }
 
   /** Goes on with a turn that was not finished when the page was reloaded. */
-  async function resume({ id, comment: about }: Unfinished) {
-    const { resume } = backend
+  async function resume({ id, comment: about }: Unfinished, desk: Desk) {
+    const { resume } = backendOf(desk)
     if (!resume) return
     const comment = about ? review.find(about) : undefined
     if (comment) {
       comment.status = 'working'
-      review.paused = false
+      if (workspace.isHere(desk)) review.paused = false
     }
-    const ended = await perform(signal => resume(id, signal), phrases.value.thinking, phrases.value.interrupted)
-    if (comment) wrapUp(comment, ended)
+    const ended = await perform(signal => resume(id, signal), phrases.value.thinking, phrases.value.interrupted, desk)
+    if (comment) wrapUp(comment, ended, desk)
   }
 
   /** A comment has had its turn. Makes sure it is not left hanging. */
-  function wrapUp(comment: ReviewComment, { outcome, said }: Ended) {
+  function wrapUp(comment: ReviewComment, { outcome, said }: Ended, desk: Desk) {
     if (outcome === 'stopped') return
     // It said something, but did not put it with the comment.
     if (comment.status === 'working' && outcome === 'done' && said) review.answer({ id: comment.id, text: said, fixed: false })
     // Trying again by itself could go on forever, so that is up to you.
-    if (comment.status === 'working' || outcome === 'failed') review.pause()
-    else if (!review.queue.length && comment.status === 'fixed') setState('SUCCESS')
+    if (comment.status === 'working' || outcome === 'failed') review.pause(desk.project?.id)
+    else if (workspace.isHere(desk) && !review.queue.length && comment.status === 'fixed') setState('SUCCESS')
   }
 
   /** Goes on with the comments after a stop. */
-  function goOn() {
+  function carryOn() {
     review.paused = false
   }
 
   /** Has a backend work on one request, and lets everything it reports happen on stage. */
-  async function perform(work: (signal: AbortSignal) => AsyncIterable<CompanionEvent>, opening: string, problem?: string): Promise<Ended> {
-    const controller = (turn = new AbortController())
+  async function perform(work: (signal: AbortSignal) => AsyncIterable<CompanionEvent>, opening: string, problem?: string, desk = workspace.desk): Promise<Ended> {
+    const controller = new AbortController()
+    turns.set(desk.id, controller)
     let said = ''
     let failed = false
-    workspace.busy = true
-    release()
-    setState('THINKING')
-    workspace.say(opening, 'activity')
+    desk.busy = true
+    desk.news = null
+    desk.pose = 'THINKING'
+    if (workspace.isHere(desk)) {
+      release()
+      setState('THINKING')
+    }
+    workspace.say(opening, 'activity', desk)
 
     try {
       // Mimo can talk while handing something over. Only what would change its pose has to wait for its hands.
       let hands: Promise<void> = Promise.resolve()
-      const update = (artifact: Artifact) => { if (!controller.signal.aborted) void dispatch({ type: 'update', artifact }) }
+      const update = (artifact: Artifact) => { if (!controller.signal.aborted) void dispatch({ type: 'update', artifact }, desk) }
       for await (const event of ahead(work(controller.signal), update)) {
         if (controller.signal.aborted) return { outcome: 'stopped', said }
         if (event.type === 'say') said = event.text
         if (event.type === 'failed') failed = true
         const handsOver = event.type === 'present' || event.type === 'walk'
-        if (event.type === 'say' || event.type === 'ask' || handsOver || (event.type === 'state' && event.state === 'WORKING')) unanswered = null
+        if (event.type === 'say' || event.type === 'ask' || handsOver || (event.type === 'state' && event.state === 'WORKING')) settled()
         if (handsOver) {
           await hands
           if (controller.signal.aborted) return { outcome: 'stopped', said }
-          hands = dispatch(event)
+          hands = dispatch(event, desk)
         }
-        else if (event.type === 'state') hands = hands.then(() => (controller.signal.aborted ? undefined : dispatch(event)))
-        else await dispatch(event)
+        else if (event.type === 'state') hands = hands.then(() => (controller.signal.aborted ? undefined : dispatch(event, desk)))
+        else await dispatch(event, desk)
       }
       await hands
       // Whatever it was busy with is over, even if nothing was handed over.
       if (controller.signal.aborted) return { outcome: 'stopped', said }
-      if (['THINKING', 'WORKING'].includes(mascot.state)) rest()
+      if (!workspace.isHere(desk)) leaveNews(failed ? 'failed' : 'done')
+      else if (['THINKING', 'WORKING'].includes(mascot.state)) rest()
       return { outcome: failed ? 'failed' : 'done', said }
     } catch (error) {
       if (controller.signal.aborted) return { outcome: 'stopped', said }
       console.error(error)
-      await dispatch({ type: 'failed' })
-      if (problem) workspace.say(problem)
+      await dispatch({ type: 'failed' }, desk)
+      if (problem) workspace.say(problem, 'reply', desk)
+      if (!workspace.isHere(desk)) leaveNews('failed')
       return { outcome: 'failed', said }
     } finally {
-      if (turn === controller) {
-        turn = null
-        artifacts.restSteps()
-        unanswered = null
-        workspace.busy = false
-        workspace.questions = []
+      if (turns.get(desk.id) === controller) {
+        turns.delete(desk.id)
+        artifacts.restSteps(desk.project?.id)
+        settled()
+        desk.busy = false
+        desk.questions = []
       }
+    }
+
+    /** Something came of it, so going on talking is a new request. */
+    function settled() {
+      if (desk === workspace.desk) unanswered = null
+    }
+    function leaveNews(news: Desk['news']) {
+      desk.news = news
+      desk.pose = 'IDLE'
+      // Nothing is going on any more, also if it never said how it went.
+      if (desk.caption.tone === 'activity') workspace.say(phrases.value.ready, 'reply', desk)
     }
   }
 
@@ -523,7 +732,13 @@ export function useCompanion() {
     send: () => (workspace.hearing ? ears.finish() : send()),
     answer,
     stop,
-    goOn,
+    goOn: carryOn,
+    goTo,
+    showAll,
+    nextColor,
+    begin,
+    ask,
+    endDesk,
     finishReview,
     toggleListening,
     learnVoice,
