@@ -68,7 +68,7 @@ export function useCompanion() {
     watch(() => free.value.map(({ id }) => id).join(), (ids, _, onCleanup) => {
       if (!ids) return
       // A beat, so you can see how the last one ended.
-      const beat = setTimeout(() => free.value.forEach(desk => void takeNext(desk)), 900)
+      const beat = setTimeout(() => free.value.forEach(desk => void takeNext(desk)), 400)
       onCleanup(() => clearTimeout(beat))
     }, { flush: 'sync' })
     workspace.connection = 'connecting'
@@ -189,14 +189,11 @@ export function useCompanion() {
     workspace.popover = null
     if (!same) {
       workspace.desk.left = artifacts.heldId ?? artifacts.panels.at(-1)?.id
-      const cleared = clearStage()
+      void clearStage()
       workspace.deskId = id
       workspace.overview = false
       sessionStorage.setItem(DESK, id)
       setState(desk.busy ? desk.pose : 'IDLE')
-      // It takes a moment to ride in.
-      await Promise.all([cleared, new Promise(resolve => setTimeout(resolve, mascot.reducedMotion ? 0 : 700))])
-      if (!workspace.isHere(desk)) return
     }
     workspace.overview = false
     if (desk.busy) setState(desk.pose)
@@ -205,16 +202,17 @@ export function useCompanion() {
     const { news } = desk
     desk.news = null
     const shows = desk.toShow.splice(0)
-    if (desk.project && !reviewed.has(desk.project.id)) await goOnWith(desk)
+    // Something new goes before the review you were on. That one comes back the next time you are here.
+    if (!shows.length && desk.project && !reviewed.has(desk.project.id)) void goOnWith(desk)
     // The last thing goes in your hands. Whatever came before it is in the drawers already.
     for (const [index, event] of shows.entries()) {
       if (!workspace.isHere(desk)) {
         desk.toShow.unshift(...shows.slice(index))
         return
       }
-      if (event.type === 'walk' || index === shows.length - 1) await dispatch(event, desk)
+      if (event.type === 'walk' || index === shows.length - 1) await dispatch(event, desk, true)
     }
-    if (!shows.length && desk.left && !artifacts.panels.length && artifacts.byId.has(desk.left)) await present(artifacts.byId.get(desk.left)!)
+    if (!shows.length && desk.left && artifacts.byId.has(desk.left)) await present(artifacts.byId.get(desk.left)!, true)
     if (workspace.isHere(desk) && !desk.busy && news === 'done' && !artifacts.heldId) setState('SUCCESS')
   }
 
@@ -274,7 +272,7 @@ export function useCompanion() {
   }
 
   /** Every event goes through here, whether it came from a backend or a demo button. */
-  async function dispatch(event: CompanionEvent, desk = workspace.desk) {
+  async function dispatch(event: CompanionEvent, desk = workspace.desk, quick = false) {
     if (event.type === 'state') desk.pose = event.state
     if (event.type === 'present' && !event.artifact.project) artifacts.makers[event.artifact.id] = desk.id
     if (!workspace.isHere(desk)) return behindYou(event, desk)
@@ -293,7 +291,7 @@ export function useCompanion() {
         // Here is the result, so whatever was being worked on is done.
         aside = null
         if (workspace.caption.tone === 'activity') workspace.say('')
-        await present(event.artifact)
+        await present(event.artifact, quick)
         break
       case 'update':
         // You may have thrown it away in the meantime.
@@ -302,7 +300,7 @@ export function useCompanion() {
       case 'walk':
         aside = null
         if (workspace.caption.tone === 'activity') workspace.say('')
-        await walk.begin(event.walk)
+        await walk.begin(event.walk, quick)
         break
       case 'comment':
         aside = null

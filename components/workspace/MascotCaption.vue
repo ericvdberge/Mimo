@@ -32,10 +32,10 @@ const tone = computed(() => ({
 </template>
 
 <style scoped>
-.caption-moves { transition: transform 0.95s cubic-bezier(0.5, 0, 0.15, 1); }
+.caption-moves { transition: transform 0.5s cubic-bezier(0.5, 0, 0.15, 1); }
 
-.say-enter-active { transition: opacity 0.4s ease, transform 0.6s var(--ease-out-soft), filter 0.4s ease; }
-.say-leave-active { transition: opacity 0.16s ease; }
+.say-enter-active { transition: opacity 0.22s ease, transform 0.35s var(--ease-out-soft), filter 0.22s ease; }
+.say-leave-active { transition: opacity 0.1s ease; }
 .say-enter-from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
 .say-leave-to { opacity: 0; }
 

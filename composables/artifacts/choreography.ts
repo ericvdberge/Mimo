@@ -301,7 +301,7 @@ export function buildDismissal(stage: Stage, frame: PanelFrame, type: ArtifactTy
   const tl = gsap.timeline()
   const { engine, lens } = stage
   if (!engine || !lens || reduced) {
-    return tl.to(frame, { opacity: 0, scale: 0.985, held: 0, duration: 0.18, ease: 'power1.in' })
+    return tl.to(frame, { opacity: 0, scale: 0.985, held: 0, duration: 0.12, ease: 'power1.in' })
   }
   const { action } = engine
   const name = DRAWER_FOR[type]

@@ -76,7 +76,7 @@ export function useTakeOver() {
     if (!work.value || !desk.project) return
     workspace.popover = null
     const { branch, patch } = work.value
-    void present({ id: `work-${desk.id}`, type: 'git-diff', title: phrases.value.ui.changedFiles, detail: branch, isDemo: false, project: desk.project.id, data: { branch, message: desk.title, patch } })
+    void present({ id: `work-${desk.id}`, type: 'git-diff', title: phrases.value.ui.changedFiles, detail: branch, isDemo: false, project: desk.project.id, data: { branch, message: desk.title, patch } }, true)
   }
 
   return { work, clashes, pending, failed, take, sortOut, end, showChanges }
