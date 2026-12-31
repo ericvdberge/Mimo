@@ -53,7 +53,7 @@ The practice project is always on the list. To put another folder in its place, 
 
 Point at the small faces at the top of the page and press **+** to give a new Mimo a job. Each has its own colour, conversation and drawers, and they all work at the same time. There are five at most.
 
-- Green works in your own folder, as before. Every other Mimo works in a copy of the project, so nobody is in anyone’s way. A copy is a git worktree in `~/.mimo/copies`, on a branch that starts with `mimo/`. It starts at your last commit: what you did not commit yet is not in it.
+- Green works in your own folder, as before. Every other Mimo works in a copy of the project, so nobody is in anyone’s way. A copy is a git worktree in `~/.mimo`, on a branch that starts with `mimo/`. It starts at your last commit: what you did not commit yet is not in it.
 - The faces show how it goes: red is waiting for you, violet has something to look at, green is done. Press a face to go to that Mimo. The square next to them shows all of them, and what you type there is a job for a new one.
 - If another Mimo needs your permission, a card asks for it. You can answer without going there.
 - **Take over** puts the work of a copy in your folder, next to your own changes and not committed. If someone else changed the same files, you see that first. If it is about the same lines, nothing is taken over, and Mimo can put the two versions together in its copy.

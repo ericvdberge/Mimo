@@ -2,6 +2,7 @@ import { type HookCallback, query } from '@anthropic-ai/claude-agent-sdk'
 import type { CompanionEvent } from '#shared/companion'
 import { wordsIn } from '#shared/phrases'
 import { PREFIX, serveTools } from '../tools/tool'
+import { LONG_PATHS } from '../utils/long-paths'
 import type { Project } from '../utils/project'
 import { allowsEverything } from '../utils/questions'
 import { forgotten } from '../utils/test-plan'
@@ -40,7 +41,7 @@ async function runAgent({ instructions, builtIn, tools }: Agent, job: Job, turn:
       prompt: prompt(),
       options: {
         cwd: project.root,
-        env: { ...process.env, ...LIMITS },
+        env: { ...process.env, ...LIMITS, ...LONG_PATHS },
         resume: turn.session,
         abortController,
         model: companionModel || undefined,

@@ -25,6 +25,7 @@ test('a copy has a branch of its own, and starts at the last commit', async () =
   const project = aProject()
   project.write('src/b.ts', 'not committed\n')
   const copy = await makeCopy(project.root, 'aaaa-1', 'Dónker thema!')
+  assert.equal(copy.top, join(home, '.mimo', 'aaaa-1'))
   assert.equal(copy.branch, 'mimo/donker-thema-aaaa')
   assert.equal(read(copy.root, 'src/b.ts'), 'one\ntwo\n')
   assert.deepEqual((await workOf(copy)).files, [])
@@ -88,6 +89,24 @@ test('a copy borrows the packages, and throwing it away leaves them alone', asyn
   assert.equal(out(project.root, 'worktree', 'list').trim().split('\n').length, 1)
   assert.equal(out(project.root, 'branch', '--list', 'mimo/*'), '')
   assert.equal(out(project.root, 'for-each-ref', 'refs/mimo'), '')
+})
+
+test('git may use long paths, for the copy and for everything that runs in it', async () => {
+  const { project } = aProject()
+  assert.equal((await project.git('config', '--get', 'core.longpaths')).trim(), 'true')
+})
+
+test('Windows line endings survive taking over', async () => {
+  const project = aProject()
+  project.git('config', 'core.autocrlf', 'true')
+  const copy = await makeCopy(project.root, 'ffff-1', 'x')
+  assert.equal(read(copy.root, 'src/b.ts'), 'one\r\ntwo\r\n')
+  writeFileSync(join(copy.root, 'src/b.ts'), 'one\r\ntwo\r\nthree\r\n')
+  project.write('src/b.ts', 'one\r\ntwo\r\n')
+  project.write('src/a.ts', read(copy.root, 'src/a.ts').replace('line 1\r', 'mine\r'))
+  assert.deepEqual((await takeOver('ffff-1', copy)).files, ['src/b.ts'])
+  assert.equal(read(project.root, 'src/b.ts'), 'one\r\ntwo\r\nthree\r\n')
+  assert.match(read(project.root, 'src/a.ts'), /^mine\r\nline 2\r\n/)
 })
 
 test('a project can be one folder of a larger repository', async () => {

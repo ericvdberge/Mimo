@@ -2,8 +2,9 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { DeskWork } from '#shared/desk'
+import { LONG_PATHS } from '../utils/long-paths'
 
 /** A second checkout of someone's repository, with a branch of its own. */
 export interface Copy {
@@ -17,8 +18,11 @@ export interface Copy {
   base: string
 }
 
-/** Outside their project, and outside this app too, or tools would find the packages of the wrong one. */
-const folderOf = (id: string) => join(homedir(), '.mimo', 'copies', id)
+/**
+ * Outside their project, and outside this app too, or tools would find the packages of the wrong one.
+ * As short as it can be: a copy with longer paths than the project itself may not fit on Windows.
+ */
+const folderOf = (id: string) => join(homedir(), '.mimo', id.slice(0, 8))
 /** Keeps git from cleaning up a base that is on no branch. */
 const refOf = (id: string) => `refs/mimo/${id}`
 
@@ -31,7 +35,7 @@ const NOBODY = { GIT_AUTHOR_NAME: 'Mimo', GIT_AUTHOR_EMAIL: 'mimo@localhost', GI
 function git(cwd: string, args: string[], { env = {}, input, fine = [] }: { env?: Record<string, string>; input?: string; fine?: number[] } = {}) {
   return new Promise<string>((done, fail) => {
     // Latin1 keeps every byte as it is, so a patch survives whatever is in it.
-    const run = execFile('git', args, { cwd, encoding: 'latin1', maxBuffer: 256 * 1024 * 1024, timeout: 300_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env } }, (error, out) => {
+    const run = execFile('git', args, { cwd, encoding: 'latin1', maxBuffer: 256 * 1024 * 1024, timeout: 600_000, env: { ...process.env, ...LONG_PATHS, GIT_TERMINAL_PROMPT: '0', ...env } }, (error, out) => {
       if (error && !fine.includes(error.code as number)) fail(error)
       else done(out)
     })
@@ -47,7 +51,7 @@ export async function makeCopy(root: string, id: string, name: string): Promise<
   const from = await line(root, 'rev-parse', '--show-toplevel')
   const inside = await line(root, 'rev-parse', '--show-prefix')
   const base = await line(root, 'rev-parse', '--verify', 'HEAD')
-  const top = join(folderOf(id), basename(from))
+  const top = folderOf(id)
   const words = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30).replace(/-$/, '')
   const branch = `mimo/${[words, id.slice(0, 4)].filter(Boolean).join('-')}`
   mkdirSync(dirname(top), { recursive: true })
@@ -65,7 +69,7 @@ export async function makeCopy(root: string, id: string, name: string): Promise<
 export async function removeCopy(id: string, { top, from, branch }: Pick<Copy, 'top' | 'from' | 'branch'>) {
   // The links go first, so that nothing follows them into the packages of the project itself.
   for (const folder of packagesIn(top)) unlinkPackages(folder)
-  rmSync(folderOf(id), { recursive: true, force: true, maxRetries: 3 })
+  rmSync(top, { recursive: true, force: true, maxRetries: 3 })
   if (!existsSync(from)) return
   await git(from, ['worktree', 'prune'])
   await git(from, ['branch', '--quiet', '-D', branch], { fine: [1] })

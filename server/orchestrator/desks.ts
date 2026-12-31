@@ -90,9 +90,12 @@ export const openDesk = (projectId: string, title: string) => oneByOne(async ():
   const color = COLORS.slice(1).find(color => !taken.has(color))
   if (!color) throw createError({ statusCode: 409, statusMessage: 'Every Mimo has a job already' })
   const id = randomUUID()
+  await project.git('rev-parse', '--verify', 'HEAD').catch(() => {
+    throw createError({ statusCode: 422, statusMessage: 'That folder has no git repository with a commit in it' })
+  })
   const copy = await makeCopy(project.root, id, title).catch((error) => {
     console.warn('Could not make a copy:', error)
-    throw createError({ statusCode: 422, statusMessage: 'That folder has no git repository with a commit in it' })
+    throw createError({ statusCode: 507, statusMessage: 'Git could not make a copy' })
   })
   for (const old of [...all().values()]) if (old.color === color) all().delete(old.id)
   all().set(id, { id, color, title, project: projectId, copy })

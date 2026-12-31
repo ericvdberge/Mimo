@@ -6,6 +6,7 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { TestResultsData } from '#shared/artifact'
+import { LONG_PATHS } from './long-paths'
 import { mediaDir } from './media'
 
 /** An optional `atelier.json` in the project says how to run it. The defaults suit Vite and Vitest. */
@@ -37,7 +38,7 @@ const Report = z.object({
 /** Project code gets a plain environment, without this app's keys and settings. */
 function plainEnvironment() {
   const keep = ['PATH', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'SHELL', 'ComSpec', 'PATHEXT']
-  return Object.fromEntries(keep.flatMap(key => (process.env[key] ? [[key, process.env[key]!]] : [])))
+  return { ...Object.fromEntries(keep.flatMap(key => (process.env[key] ? [[key, process.env[key]!]] : []))), ...LONG_PATHS }
 }
 
 /** A folder the companion works in. `projects.ts` keeps track of which ones there are. */
@@ -91,7 +92,7 @@ export class Project {
   git(...args: string[]) {
     return new Promise<string>((done, fail) => {
       // Nobody is there to type a password, so git should not ask for one.
-      const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+      const env = { ...process.env, ...LONG_PATHS, GIT_TERMINAL_PROMPT: '0' }
       execFile('git', args, { cwd: this.root, maxBuffer: 32 * 1024 * 1024, timeout: 120_000, env }, (error, out) => {
         // `--no-index` exits with 1 when there is a difference, which is the point.
         if (error && !(args.includes('--no-index') && error.code === 1)) fail(error)
@@ -106,7 +107,7 @@ export class Project {
     if (!local) throw new Error('Only files inside the project are available here.')
     if (commit) {
       return new Promise<Buffer>((done, fail) => {
-        execFile('git', ['show', `${commit}:./${local}`], { cwd: this.root, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, timeout: 30_000 }, (error, out) => (error ? fail(error) : done(out)))
+        execFile('git', ['show', `${commit}:./${local}`], { cwd: this.root, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, timeout: 30_000, env: { ...process.env, ...LONG_PATHS } }, (error, out) => (error ? fail(error) : done(out)))
       })
     }
     return readFile(this.real(local))

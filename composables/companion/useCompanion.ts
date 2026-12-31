@@ -237,7 +237,7 @@ export function useCompanion() {
       return true
     } catch (error) {
       const { statusCode } = error as { statusCode?: number }
-      workspace.openingProblem = phrases.value.ui.noDesk[statusCode === 422 ? 'git' : statusCode === 409 ? 'full' : 'other']
+      workspace.openingProblem = phrases.value.ui.noDesk[statusCode === 422 ? 'git' : statusCode === 409 ? 'full' : statusCode === 507 ? 'copy' : 'other']
       return false
     } finally {
       workspace.opening = false
