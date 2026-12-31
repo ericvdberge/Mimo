@@ -1,3 +1,4 @@
+import type { Color, Mood } from './desk'
 import type { Ending } from './review'
 
 /** The words of the interface and everything Mimo says without a model behind it. What a tool says is with that tool. */
@@ -33,6 +34,7 @@ const en = {
     Bash: () => 'Working in the terminal',
     Skill: () => 'Reading how that goes in this project',
     look: () => 'Looking around the project',
+    copy: () => 'Getting my copy ready',
     retry: () => 'Claude isn’t answering. Trying again',
   },
   done: {
@@ -40,7 +42,50 @@ const en = {
     Write: (it: string) => `Wrote ${it}`,
     Bash: () => 'Ran a command',
   },
+  newHere: 'Tell me what you need.',
+  colors: { green: 'Green', pink: 'Pink', blue: 'Blue', yellow: 'Yellow', purple: 'Purple' } satisfies Record<Color, string>,
+  tellColor: (color: string) => `Say something to ${color}`,
+  tellNew: (color: string) => `Say what has to happen, and ${color} starts on it`,
+  allBusy: 'All five have a job. End one to start another.',
+  moods: { asks: 'Waiting for you', works: 'Working', shows: 'Ready to look at', done: 'Done', failed: 'Got stuck', rest: 'Nothing to do' } satisfies Record<Mood, string>,
+  allOfThem(asks: number, ready: number, works: number) {
+    const count = (n: number, one: string, more: string) => (n === 1 ? `one ${one}` : `${['', '', 'two', 'three', 'four', 'five'][n] ?? n} ${more}`)
+    const parts = [asks && count(asks, 'is waiting for you', 'are waiting for you'), ready && count(ready, 'is done', 'are done'), works && count(works, 'is working', 'are working')].filter(part => !!part)
+    const line = parts.join(', ')
+    return line ? `${line[0]!.toUpperCase()}${line.slice(1)}.` : 'Everyone has their hands free.'
+  },
+  takenOver: 'It’s in your folder now, not committed yet.',
+  nothingToTake: 'Your folder has everything I made.',
+  clashed: (files: string[]) => `Your folder and your copy both changed the same lines. Both versions are now in your copy, between conflict markers, in: ${files.join(', ')}. Put them together so that both changes keep working, and remove the markers.`,
   ui: {
+    jobs: 'Jobs',
+    allJobs: 'All jobs',
+    newJob: 'New job',
+    ownFolder: 'In your own folder',
+    whatHasToHappen: 'What has to happen?',
+    inProject: 'In which project?',
+    ownCopy: 'In a copy of its own',
+    ownCopyHint: 'It starts at your last commit and is in nobody’s way. You choose later what you take over.',
+    start: 'Start',
+    starting: 'Making a copy',
+    noDesk: { git: 'This needs a project in git, with at least one commit.', full: 'All five have a job already.', copy: 'Git couldn’t make a copy of this project. The terminal where Mimo runs says why.', other: 'That didn’t work. Is Mimo still running?' },
+    later: 'Later',
+    goThere: 'Have a look',
+    asksYou: (who: string) => `${who} is asking you something`,
+    takeOver: 'Take over',
+    toTake: (files: number) => (files === 1 ? '1 file changed in this copy' : `${files} files changed in this copy`),
+    takeInto: 'Take over into my folder',
+    takeHint: 'It goes next to your own changes, and is not committed.',
+    seeChanges: 'See the changes',
+    alsoIn: (who: string, files: string) => `${who} changed ${files} too. If those are other lines, both stay.`,
+    clash: (files: string) => `You both changed the same lines in ${files}. Nothing was taken over.`,
+    sortOut: (who: string) => `Let ${who} sort it out`,
+    endJob: 'End job',
+    endHint: 'The copy goes away, with its branch.',
+    endAnyway: 'Throw away',
+    endSure: 'What is in this copy is not in your folder. Throw it away?',
+    copyOf: (who: string, project: string) => `${who} works in a copy of ${project}.`,
+    projectInUse: 'There are still jobs in this project.',
     settings: 'Settings',
     connecting: 'Connecting',
     offline: 'Offline',
@@ -231,6 +276,7 @@ const nl: typeof en = {
     Bash: () => 'Bezig in de terminal',
     Skill: () => 'Lezen hoe dat gaat in dit project',
     look: () => 'Rondkijken in het project',
+    copy: () => 'Mijn kopie klaarzetten',
     retry: () => 'Claude antwoordt niet. Ik probeer het nog eens',
   },
   done: {
@@ -238,7 +284,51 @@ const nl: typeof en = {
     Write: it => `${it} geschreven`,
     Bash: () => 'Commando uitgevoerd',
   },
+  newHere: 'Vertel maar wat je nodig hebt.',
+  colors: { green: 'Groen', pink: 'Roze', blue: 'Blauw', yellow: 'Geel', purple: 'Paars' },
+  tellColor: color => `Zeg iets tegen ${color}`,
+  tellNew: color => `Vertel wat er moet gebeuren, dan begint ${color}`,
+  allBusy: 'Alle vijf hebben een klus. Rond er een af om een nieuwe te beginnen.',
+  moods: { asks: 'Wacht op jou', works: 'Bezig', shows: 'Klaar om te bekijken', done: 'Klaar', failed: 'Vastgelopen', rest: 'Heeft niets te doen' },
+  allOfThem(asks, ready, works) {
+    const count = (n: number, one: string, more: string) => (n === 1 ? `één ${one}` : `${['', '', 'twee', 'drie', 'vier', 'vijf'][n] ?? n} ${more}`)
+    const parts = [asks && count(asks, 'wacht op jou', 'wachten op jou'), ready && count(ready, 'is klaar', 'zijn klaar'), works && count(works, 'is bezig', 'zijn bezig')].filter(part => !!part)
+    const line = parts.join(', ')
+    // With a capital it is “Eén”.
+    return line ? `${line.replace(/^é/, 'e').replace(/^./, first => first.toUpperCase())}.` : 'Iedereen heeft de handen vrij.'
+  },
+  takenOver: 'Het staat nu in je map, nog niet gecommit.',
+  nothingToTake: 'Alles wat ik heb gemaakt staat in je map.',
+  clashed: files => `In mijn map en in jouw kopie zijn dezelfde regels veranderd. Beide versies staan nu in jouw kopie, tussen conflictmarkeringen, in: ${files.join(', ')}. Voeg ze samen zodat beide wijzigingen blijven werken, en haal de markeringen weg.`,
   ui: {
+    jobs: 'Klussen',
+    allJobs: 'Alle klussen',
+    newJob: 'Nieuwe klus',
+    ownFolder: 'In je eigen map',
+    whatHasToHappen: 'Wat moet er gebeuren?',
+    inProject: 'In welk project?',
+    ownCopy: 'In een eigen kopie',
+    ownCopyHint: 'Die begint bij je laatste commit en zit niemand in de weg. Jij kiest later wat je overneemt.',
+    start: 'Beginnen',
+    starting: 'Kopie maken',
+    noDesk: { git: 'Hiervoor moet het project in git staan, met minstens één commit.', full: 'Alle vijf hebben al een klus.', copy: 'Git kon geen kopie van dit project maken. In de terminal waar Mimo draait staat waarom.', other: 'Dat lukte niet. Draait Mimo nog?' },
+    later: 'Later',
+    goThere: 'Ga kijken',
+    asksYou: who => `${who} vraagt je iets`,
+    takeOver: 'Overnemen',
+    toTake: files => (files === 1 ? '1 bestand veranderd in deze kopie' : `${files} bestanden veranderd in deze kopie`),
+    takeInto: 'Overnemen in mijn map',
+    takeHint: 'Het komt naast je eigen wijzigingen, en wordt niet gecommit.',
+    seeChanges: 'Bekijk de wijzigingen',
+    alsoIn: (who, files) => `${who} veranderde ook iets in ${files}. Zijn dat andere regels, dan blijft allebei staan.`,
+    clash: files => `Jullie hebben dezelfde regels veranderd in ${files}. Er is niets overgenomen.`,
+    sortOut: who => `Laat ${who} het oplossen`,
+    endJob: 'Klus afronden',
+    endHint: 'De kopie verdwijnt, met de branch.',
+    endAnyway: 'Weggooien',
+    endSure: 'Wat in deze kopie staat, staat nog niet in je map. Weggooien?',
+    copyOf: (who, project) => `${who} werkt in een kopie van ${project}.`,
+    projectInUse: 'Er lopen nog klussen in dit project.',
     settings: 'Instellingen',
     connecting: 'Verbinden',
     offline: 'Offline',

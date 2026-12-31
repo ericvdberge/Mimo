@@ -6,6 +6,7 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { TestResultsData } from '#shared/artifact'
+import { LONG_PATHS } from './long-paths'
 import { mediaDir } from './media'
 
 /** An optional `atelier.json` in the project says how to run it. The defaults suit Vite and Vitest. */
@@ -13,6 +14,8 @@ const Settings = z.object({
   name: z.string().optional(),
   /** Starts the app on {port}. */
   dev: z.string().default('npx vite --host 127.0.0.1 --port {port} --strictPort'),
+  /** Gets a fresh copy of the project ready, such as `npm ci`. Without it, a copy borrows the installed packages. */
+  setup: z.string().optional(),
   /** Writes a Vitest or Jest JSON report to {report}. */
   test: z.string().default('npx vitest run --reporter=json --outputFile={report}'),
   /** A test environment, or another address where the app can be used. */
@@ -35,29 +38,49 @@ const Report = z.object({
 /** Project code gets a plain environment, without this app's keys and settings. */
 function plainEnvironment() {
   const keep = ['PATH', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'SHELL', 'ComSpec', 'PATHEXT']
-  return Object.fromEntries(keep.flatMap(key => (process.env[key] ? [[key, process.env[key]!]] : [])))
+  return { ...Object.fromEntries(keep.flatMap(key => (process.env[key] ? [[key, process.env[key]!]] : []))), ...LONG_PATHS }
 }
 
 /** A folder the companion works in. `projects.ts` keeps track of which ones there are. */
 export class Project {
   readonly root: string
   readonly name: string
+  /** The folder this is a copy of, if it is one. How to run it is up to that one. */
+  readonly copyOf?: string
   private readonly settings: z.infer<typeof Settings>
   /** Where its app runs, once Mimo has used it in the browser. */
   host?: string
   private app: { process: ChildProcess; url: string } | null = null
   private starting: Promise<string> | null = null
 
-  constructor(folder: string) {
+  constructor(folder: string, copyOf?: string) {
+    this.copyOf = copyOf
     this.root = resolve(folder)
-    const file = join(this.root, 'atelier.json')
+    const home = copyOf ?? this.root
+    const file = join(home, 'atelier.json')
     this.settings = Settings.parse(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {})
-    this.name = this.settings.name ?? basename(this.root)
+    this.name = this.settings.name ?? basename(home)
   }
 
   /** Where its test environment is, if it has one. */
   get site() {
     return this.settings.site
+  }
+
+  get setup() {
+    return this.settings.setup
+  }
+
+  /** Runs the command that gets a fresh copy ready. */
+  async setUp() {
+    if (!this.settings.setup) return
+    const run = this.spawn(this.settings.setup)
+    let output = ''
+    run.stdout?.on('data', (data) => { output = (output + data).slice(-2000) })
+    run.stderr?.on('data', (data) => { output = (output + data).slice(-2000) })
+    const timer = setTimeout(() => this.kill(run), 15 * 60_000)
+    const code = await new Promise((done, fail) => run.on('error', fail).on('close', done)).finally(() => clearTimeout(timer))
+    if (code !== 0) throw new Error(output)
   }
 
   /** A short path for showing, or null when it lies outside the project. */
@@ -69,7 +92,7 @@ export class Project {
   git(...args: string[]) {
     return new Promise<string>((done, fail) => {
       // Nobody is there to type a password, so git should not ask for one.
-      const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+      const env = { ...process.env, ...LONG_PATHS, GIT_TERMINAL_PROMPT: '0' }
       execFile('git', args, { cwd: this.root, maxBuffer: 32 * 1024 * 1024, timeout: 120_000, env }, (error, out) => {
         // `--no-index` exits with 1 when there is a difference, which is the point.
         if (error && !(args.includes('--no-index') && error.code === 1)) fail(error)
@@ -84,7 +107,7 @@ export class Project {
     if (!local) throw new Error('Only files inside the project are available here.')
     if (commit) {
       return new Promise<Buffer>((done, fail) => {
-        execFile('git', ['show', `${commit}:./${local}`], { cwd: this.root, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, timeout: 30_000 }, (error, out) => (error ? fail(error) : done(out)))
+        execFile('git', ['show', `${commit}:./${local}`], { cwd: this.root, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, timeout: 30_000, env: { ...process.env, ...LONG_PATHS } }, (error, out) => (error ? fail(error) : done(out)))
       })
     }
     return readFile(this.real(local))

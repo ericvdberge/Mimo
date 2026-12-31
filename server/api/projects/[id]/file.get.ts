@@ -1,5 +1,6 @@
 import { extname } from 'node:path'
 import { z } from 'zod'
+import { findPlace } from '../../../orchestrator/desks'
 
 /** Only what a page of markdown is made of. */
 const TYPES: Record<string, string> = {
@@ -25,7 +26,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
   const { path, walk: walkId } = await getValidatedQuery(event, Query.parse)
   const missing = () => createError({ statusCode: 404, statusMessage: 'No such file' })
-  const project = findProject(id)
+  const project = findPlace(id)
   const type = TYPES[extname(path).toLowerCase()]
   if (!project || !type) throw missing()
   const walk = walkId ? walkIn(project, id, walkId) : undefined

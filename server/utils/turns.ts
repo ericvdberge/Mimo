@@ -69,6 +69,8 @@ export function watchTurn(id: string, viewer: (event: CompanionEvent | null) => 
   }
 }
 
+/** Whether a page can still hear how a turn went. */
+export const isKept = (id: string) => turns.has(id)
 export const stopTurn = (id: string) => turns.get(id)?.stop.abort()
 export function stopTurns() {
   for (const turn of turns.values()) turn.stop.abort()

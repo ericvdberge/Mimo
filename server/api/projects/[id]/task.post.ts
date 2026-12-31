@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isMarkdown, setTask } from '#shared/diff'
+import { findPlace } from '../../../orchestrator/desks'
 
 const Body = z.object({
   path: z.string().max(4096).refine(isMarkdown),
@@ -14,7 +15,7 @@ const Body = z.object({
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
   const { path, line, done, files, part } = await readValidatedBody(event, Body.parse)
-  const project = findProject(id)
+  const project = findPlace(id)
   const walk = project && part && walkIn(project, id, part.walk)
   if (!project || (part && !walk)) throw createError({ statusCode: 404, statusMessage: 'No such file' })
   if (walk && !await isLive(walk)) throw createError({ statusCode: 409, statusMessage: 'The folder holds something else' })

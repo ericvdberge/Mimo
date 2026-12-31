@@ -11,14 +11,13 @@ const pack = ({ name, file }: Attachment) => toBase64(file).then(data => ({ name
 
 /** What Mimo is doing for this tab, so it can be picked up again after a reload. */
 export interface Unfinished { id: string; project: string; comment?: string }
-const TURN = 'mimo-turn'
+const TURNS = 'mimo-turns'
 
-export function unfinishedTurn(): Unfinished | null {
-  return JSON.parse(sessionStorage.getItem(TURN) ?? 'null') as Unfinished | null
-}
-const forgetTurn = (id: string) => {
-  if (unfinishedTurn()?.id === id) sessionStorage.removeItem(TURN)
-}
+/** One for every project and every copy, because they can all be at work. */
+const unfinished = () => JSON.parse(sessionStorage.getItem(TURNS) ?? '[]') as Unfinished[]
+const keep = (turns: Unfinished[]) => sessionStorage.setItem(TURNS, JSON.stringify(turns))
+export const unfinishedTurn = (project: string) => unfinished().find(turn => turn.project === project)
+const forgetTurn = (id: string) => keep(unfinished().filter(turn => turn.id !== id))
 
 /** Remembers which conversation this is. */
 export interface Memory { session?: string }
@@ -60,7 +59,7 @@ export function createClaudeCompanion(project: string, memory: Memory): Companio
       const body = JSON.stringify({ id, project, text, spoken, language, session: memory.session, comment, finish, attachments: await Promise.all(attachments.map(pack)) })
       if (signal.aborted) return
       stopWith(signal, id)
-      sessionStorage.setItem(TURN, JSON.stringify({ id, project, comment: comment?.id } satisfies Unfinished))
+      keep([...unfinished().filter(turn => turn.project !== project), { id, project, comment: comment?.id }])
       yield* follow(id, await fetch('/api/companion/respond', { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal }))
     },
     async* resume(id, signal) {

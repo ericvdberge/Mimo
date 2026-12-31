@@ -4,15 +4,15 @@ import { ArrowUp, Hand, Mic, Paperclip, Square, X } from '@lucide/vue'
 const workspace = useWorkspaceStore()
 const stage = useStage()
 const phrases = usePhrases()
-const { send, stop, toggleListening } = useCompanion()
+const { send, stop, toggleListening, nextColor } = useCompanion()
 const { toggle: toggleCamera } = useGestures()
 
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 const picker = useTemplateRef<HTMLInputElement>('picker')
 
-const canSend = computed(() => workspace.draft.trim().length > 0 || workspace.attachments.length > 0)
-const canStop = computed(() => (workspace.busy || workspace.speaking) && !canSend.value)
-const placeholder = computed(() => (workspace.strange ? phrases.value.ui.sayHi : workspace.listening ? phrases.value.listening : phrases.value.placeholder))
+const canSend = computed(() => !(workspace.overview && (!nextColor.value || workspace.opening)) && (workspace.draft.trim().length > 0 || workspace.attachments.length > 0))
+const canStop = computed(() => !workspace.overview && (workspace.busy || workspace.speaking) && !canSend.value)
+const placeholder = computed(() => (workspace.strange ? phrases.value.ui.sayHi : workspace.listening ? phrases.value.listening : workspace.overview ? (nextColor.value ? phrases.value.tellNew(phrases.value.colors[nextColor.value]) : phrases.value.allBusy) : workspace.desks.length > 1 ? phrases.value.tellColor(phrases.value.colors[workspace.desk.color]) : phrases.value.placeholder))
 const micLabel = computed(() => (workspace.listening ? phrases.value.ui.stopListening : workspace.voice ? phrases.value.ui.talk : phrases.value.ui.talkSimulated))
 
 /** The bars follow your voice. Written straight to the element, once per frame. */
@@ -61,10 +61,12 @@ function removeAttachment(id: string) {
 <template>
   <form class="flex w-[min(620px,calc(100vw-32px))] flex-col items-center gap-3" @submit.prevent="submit">
     <Transition name="pop" mode="out-in">
-      <QuestionCard v-if="workspace.questions[0]" :key="workspace.questions[0].id" :question="workspace.questions[0]" />
+      <p v-if="workspace.overview" class="text-[13px]" :class="workspace.openingProblem ? 'text-rose' : 'text-soft'" role="status">{{ workspace.opening ? phrases.ui.starting : workspace.openingProblem }}</p>
+      <QuestionCard v-else-if="workspace.questions[0]" :key="workspace.questions[0].id" :question="workspace.questions[0]" />
       <p v-else-if="workspace.busy && workspace.lastRequest" class="max-w-full truncate px-4 text-[13px] text-soft">
         {{ phrases.asked }} {{ workspace.lastRequest.text }}
       </p>
+      <TakeOver v-else-if="workspace.deskId !== 'mine'" />
     </Transition>
 
     <div class="glass w-full rounded-[28px] p-2 transition-shadow duration-300 focus-within:shadow-[0_0_0_1px_rgb(111_91_176/0.28),0_18px_48px_-14px_rgb(84_66_104/0.26)]">

@@ -1,7 +1,7 @@
 import { gsap } from 'gsap'
 import type { Artifact } from '#shared/artifact'
-import { PRESENTATION_TIMING } from '~/composables/mascot/motion'
-import { buildDismissal, buildPresentation, buildReducedPresentation, resetAction } from './choreography'
+import { PRESENTATION_TIMING, SHOW_PACE } from '~/composables/mascot/motion'
+import { buildDismissal, buildPresentation, buildReducedPresentation, buildReturn, resetAction } from './choreography'
 import { layoutStage, type Rect, type StageLayout } from './layout'
 
 interface Show {
@@ -120,30 +120,41 @@ export function usePresentation() {
   }
 
   /** Older panels step aside: right moves left, left goes back in its drawer. */
-  async function makeRoom() {
+  async function makeRoom(quick: boolean) {
     artifacts.panels.forEach((p) => { p.expanded = false })
     release()
     const narrow = layout.value?.arrangement === 'below'
     const docked = artifacts.panels.filter(p => p.dock !== 'free')
     const leaving = narrow ? docked : docked.filter(p => p.dock === 'left')
-    for (const p of leaving) void putAway(p.id, true)
+    for (const p of leaving) void putAway(p.id, true, quick)
     if (!narrow) docked.filter(p => p.dock === 'right').forEach((p) => { p.dock = 'left' })
     if (docked.length) relayout()
-    if (leaving.length && !still()) await wait(260)
+    if (leaving.length && !quick) await wait(110)
   }
 
-  /** The signature move. Resolves when the panel is open and in the mascot's hands. */
-  async function present(artifact: Artifact) {
+  /**
+   * The signature move. Resolves when the panel is open and in the mascot's hands.
+   * The performance is for something new. What was in a drawer already comes out of it by itself: that is `quick`.
+   */
+  async function present(artifact: Artifact, quick = false) {
+    quick ||= still()
     finishNow()
+    // On its way into the drawer, but wanted again.
+    if (artifacts.panel(artifact.id)?.phase === 'leaving') {
+      gsap.killTweensOf(stage.frame(artifact.id))
+      artifacts.close(artifact.id)
+    }
     if (artifacts.panel(artifact.id)) {
       artifacts.add(artifact)
       return bringBack(artifact.id)
     }
 
     setState('PRESENTING')
-    if (stage.engine && !still()) stage.engine.action.offer = 0
+    if (stage.engine && !quick) stage.engine.action.offer = 0
     artifacts.add(artifact)
-    await makeRoom()
+    await makeRoom(quick)
+    // You went on to another Mimo in the meantime, so it stays in the drawer.
+    if (!artifacts.isHere(artifact)) return
 
     waiting.add(artifact.id)
     const panel = artifacts.open(artifact.id)
@@ -179,9 +190,9 @@ export function usePresentation() {
         show = null
         resolve()
       }
-      engine.setProp(still() ? null : artifact)
-      const timeline = still() ? buildReducedPresentation(context) : buildPresentation(artifact.type, context)
-      timeline.timeScale(mascot.tempo)
+      engine.setProp(quick ? null : artifact)
+      const timeline = still() ? buildReducedPresentation(context) : quick ? buildReturn(artifact.type, context) : buildPresentation(artifact.type, context)
+      timeline.timeScale(quick ? mascot.tempo : mascot.tempo * SHOW_PACE)
       timeline.eventCallback('onComplete', () => {
         panel.phase = 'open'
         engine.setProp(null)
@@ -195,7 +206,7 @@ export function usePresentation() {
   }
 
   /** Puts a panel back in its drawer. */
-  async function putAway(id: string, quiet = false) {
+  async function putAway(id: string, quiet = false, quick = false) {
     const panel = artifacts.panel(id)
     if (!panel || panel.phase === 'leaving') return
     if (show?.id === id) finishNow()
@@ -208,7 +219,10 @@ export function usePresentation() {
     const frame = stage.frame(id)
     gsap.killTweensOf(frame)
     if (!quiet) relayout()
-    await buildDismissal(stage, frame, artifacts.byId.get(id)!.type, PRESENTATION_TIMING, still())
+    const dismissal = buildDismissal(stage, frame, artifacts.byId.get(id)!.type, PRESENTATION_TIMING, quick || still())
+    await dismissal.timeScale(quick ? 1 : SHOW_PACE)
+    // It may have been taken out again in the meantime.
+    if (artifacts.panel(id) !== panel) return
     artifacts.close(id)
 
     if (quiet) return
@@ -218,7 +232,7 @@ export function usePresentation() {
 
   /** Puts everything away at once, such as when the work moves to another project. */
   async function clearStage() {
-    const away = artifacts.panels.map(p => p.id).map(id => putAway(id, true))
+    const away = artifacts.panels.map(p => p.id).map(id => putAway(id, true, true))
     relayout()
     await Promise.all(away)
     if (!artifacts.panels.length && !workspace.busy && !workspace.hearing) rest()
@@ -228,13 +242,13 @@ export function usePresentation() {
     artifacts.raise(id)
   }
 
-  /** Takes something out of its drawer again, with the full performance. */
+  /** Takes something out of its drawer again. */
   async function takeOut(id: string) {
     const artifact = artifacts.byId.get(id)
     if (!artifact) return
     // Whatever was said last, such as where it had been put, no longer fits.
     if (!workspace.busy && !workspace.speaking) workspace.say('')
-    await present(artifact)
+    await present(artifact, true)
   }
 
   function toggleExpanded(id: string) {

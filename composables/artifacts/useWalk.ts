@@ -21,23 +21,23 @@ export function useWalk() {
   const labels = ({ name, isDemo, project }: Walk) => ({ detail: name, isDemo, project })
 
   /** Starts with the story. Mimo's own notes are waiting at their lines, and at the end. */
-  function begin(walk: Walk) {
+  function begin(walk: Walk, quick = false) {
     // After a reload it can come by twice: from what was saved, and from Mimo itself.
     if (store.walks[walk.id]) return
     store.start(walk)
     putInDrawers(walk, notesOf(walk))
-    return present(storyOf(walk))
+    return present(storyOf(walk), quick)
   }
 
   /** Puts a review back the way it was before the page was reloaded. */
   function goBackTo({ walk, progress }: SavedWalk) {
     if (store.walks[walk.id]) return
-    if (!progress) return begin(walk)
+    if (!progress) return begin(walk, true)
     store.start(walk, progress)
     review.restore(progress.comments)
     putInDrawers(walk, progress.comments)
     artifacts.add(storyOf(walk))
-    if (!progress.shown) return present(storyOf(walk))
+    if (!progress.shown) return present(storyOf(walk), true)
     const isThrough = progress.seen.length === walk.parts.length
     if (isThrough) artifacts.add(partsOf(walk))
     // With nothing left to do or to decide, it can stay in its drawer.
@@ -67,7 +67,7 @@ export function useWalk() {
     walk.shown = true
     // It is on stage already, so it only has to come back to Mimo's side.
     if (artifacts.panel(overview)) artifacts.raise(overview)
-    else return present(partsOf(walk))
+    else return present(partsOf(walk), true)
   }
 
   /** The story is over. If you went on to something else in the meantime, the overview waits until you ask. */
@@ -85,7 +85,7 @@ export function useWalk() {
       ?.data.comments.filter(comment => comment.part?.id === ref.id && comment.status === 'open' && comment.title).length ?? 0
     say([part.goal, open && phrases.value.notesHere(open)].filter(Boolean).join(' '))
     const { patch, title, id } = part
-    return present({ id: `${walk.id}-${id}`, type: 'git-diff', title: `${id}. ${title}`, ...labels(walk), data: { branch: walk.name, message: title, patch, part: ref } })
+    return present({ id: `${walk.id}-${id}`, type: 'git-diff', title: `${id}. ${title}`, ...labels(walk), data: { branch: walk.name, message: title, patch, part: ref } }, true)
   }
 
   /** Ticks off a part and goes back to the overview, or on to what is left after the last one. */
@@ -110,7 +110,7 @@ export function useWalk() {
     const walk = store.walks[id]
     if (!walk) return
     const rest = artifacts.byId.get(`comments-${id}`)
-    return present(rest ?? { id: `comments-${id}`, type: 'review', title: phrases.value.ui.whatIsLeft, ...labels(walk), data: { comments: [], walk: id } })
+    return present(rest ?? { id: `comments-${id}`, type: 'review', title: phrases.value.ui.whatIsLeft, ...labels(walk), data: { comments: [], walk: id } }, true)
   }
 
   /** Mimo looked how it went. Only what really arrived counts as sent. */
@@ -123,7 +123,7 @@ export function useWalk() {
     if (!done) return
     walk.ending = ending
     walk.sent = link ?? walk.sent ?? walk.pull?.url
-    setState('SUCCESS')
+    if (workspace.isHere(workspace.deskIn(walk.project))) setState('SUCCESS')
   }
 
   return { begin, goBackTo, showParts, storyDone, openPart, finishPart, showRest, finished }

@@ -14,26 +14,31 @@ export const useReviewStore = defineStore('review', () => {
   const phrases = usePhrases()
 
   /** True after Stop, or when something went wrong. Mimo then waits until you say to go on. */
-  const paused = ref(false)
+  const held = ref<Record<string, boolean>>({})
+  const here = () => workspace.project?.id
+  const isPaused = (project?: string) => !!held.value[project ?? '']
+  const paused = computed({ get: () => isPaused(here()), set: (hold) => { held.value[here() ?? ''] = hold } })
   let turns = 0
 
-  const reviews = computed(() => artifacts.items.filter((item): item is ReviewArtifact =>
-    item.type === 'review' && (!item.project || item.project === workspace.project?.id)))
-  /** What Mimo still has to do, in the order you asked for it. */
-  const queue = computed(() => reviews.value
+  const every = computed(() => artifacts.items.filter((item): item is ReviewArtifact => item.type === 'review'))
+  const reviewsOf = (project?: string) => every.value.filter(item => !item.project || item.project === project)
+  const reviews = computed(() => reviewsOf(here()))
+  /** What Mimo still has to do in a project, in the order you asked for it. */
+  const queueOf = (project?: string) => reviewsOf(project)
     .flatMap(review => review.data.comments)
     .filter(comment => comment.status === 'queued' || comment.status === 'working')
-    .sort((a, b) => a.turn! - b.turn!))
-  const next = computed(() => queue.value.find(comment => comment.status === 'queued'))
+    .sort((a, b) => a.turn! - b.turn!)
+  const queue = computed(() => queueOf(here()))
+  const nextOf = (project?: string) => (isPaused(project) ? undefined : queueOf(project).find(comment => comment.status === 'queued'))
 
   /** The panel that collects your comments on changes like these: one per project, one for the samples, and one for every walk. */
   const reviewId = (diff: GitDiffArtifact) => `comments-${diff.data.part?.walk ?? diff.project ?? 'samples'}`
   const reviewOf = (diff: GitDiffArtifact) => reviews.value.find(review => review.id === reviewId(diff))
   /** The comments on exactly these changes. In a walk the same line can be on show in two parts. */
   const commentsOn = (diff: GitDiffArtifact) => reviewOf(diff)?.data.comments.filter(comment => comment.part?.id === diff.data.part?.id) ?? []
-  const homeOf = (comment: ReviewComment) => reviews.value.find(review => review.data.comments.includes(comment))
+  const homeOf = (comment: ReviewComment) => every.value.find(review => review.data.comments.includes(comment))
 
-  const find = (id: string) => reviews.value.flatMap(review => review.data.comments).find(comment => comment.id === id)
+  const find = (id: string) => every.value.flatMap(review => review.data.comments).find(comment => comment.id === id)
 
   function enqueue(comment: ReviewComment) {
     // Stopping was about what was in line back then.
@@ -87,8 +92,8 @@ export const useReviewStore = defineStore('review', () => {
   }
 
   /** Whatever Mimo was busy with goes back in line. */
-  function letGo() {
-    for (const comment of queue.value) comment.status = 'queued'
+  function letGo(project = here()) {
+    for (const comment of queueOf(project)) comment.status = 'queued'
   }
 
   /** After a reload. What was in line waits until you say to go on, because every comment is billed. */
@@ -98,9 +103,9 @@ export const useReviewStore = defineStore('review', () => {
     if (comments.some(comment => comment.status === 'queued')) paused.value = true
   }
 
-  function pause() {
-    letGo()
-    paused.value = queue.value.length > 0
+  function pause(project = here()) {
+    letGo(project)
+    held.value[project ?? ''] = queueOf(project).length > 0
   }
 
   function answer({ id, text, fixed, changes, parts }: Omit<Extract<CompanionEvent, { type: 'comment' }>, 'type'>) {
@@ -156,8 +161,8 @@ export const useReviewStore = defineStore('review', () => {
       const diff = artifacts.byId.get(`${walk}-${id}`)
       if (diff?.type === 'git-diff') diff.data.patch = patch
     }
-    if (again.length) workspace.say(phrases.value.lookAgain(again))
+    if (again.length) workspace.say(phrases.value.lookAgain(again), 'reply', workspace.deskIn(walks.walks[walk]?.project))
   }
 
-  return { paused, queue, next, reviewOf, commentsOn, homeOf, find, place, reply, takeBack, remove, letGo, pause, restore, answer, tick }
+  return { paused, queue, queueOf, nextOf, reviewOf, commentsOn, homeOf, find, place, reply, takeBack, remove, letGo, pause, restore, answer, tick }
 })

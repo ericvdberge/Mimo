@@ -35,7 +35,7 @@ export default defineNuxtConfig({
     build: { chunkSizeWarningLimit: 1100 },
     // The recognizer for hands loads itself as a module.
     worker: { format: 'es' },
-    server: { watch: { ignored: ['**/.playground/**', '**/playground/**', '**/.voice/**'] } },
+    server: { watch: { ignored: ['**/.playground/**', '**/playground/**', '**/.voice/**', '**/.data/**'] } },
   },
   app: {
     head: {

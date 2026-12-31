@@ -282,6 +282,39 @@ export function buildPresentation(type: ArtifactType, context: PresentationConte
   return tl
 }
 
+/** For what was in a drawer already: the drawer opens and the panel comes out of it, into both hands. */
+export function buildReturn(type: ArtifactType, context: PresentationContext): Timeline {
+  const { stage, engine, frame, timing: t, target } = context
+  const { action } = engine
+  const name = DRAWER_FOR[type]
+  takeOver(action)
+  action.drawer = name
+  context.onOffer()
+  const rect = target()
+  Object.assign(frame, { w: rect.w, h: rect.h, scale: 0.04, rx: 0, ry: 0, rz: -7, opacity: 0, held: 0 })
+  const way = { t: 0 }
+  const follow = () => {
+    // Mimo may still be on its way, so it starts from where the drawer is now.
+    const inside = stage.lens!.project(engine.drawerPosition(type))
+    const to = target()
+    frame.x = inside.x - frame.w / 2 + (to.x + frame.w / 2 - inside.x) * way.t
+    frame.y = inside.y - frame.h / 2 + (to.y + frame.h / 2 - inside.y) * way.t
+  }
+  return gsap.timeline()
+    .to(action.drawers, { [name]: 1, duration: 0.24, ease: 'back.out(1.7)' }, 0)
+    .to(action, { lookDrawer: 0.8, duration: 0.2, ease: 'power2.out' }, 0)
+    .to(frame, { opacity: 1, duration: 0.1, ease: 'none' }, 0.16)
+    .to(way, { t: 1, duration: t.back, ease: 'power2.inOut', onUpdate: follow }, 0.16)
+    .to(frame, { scale: 1, duration: t.back, ease: 'power2.inOut' }, 0.16)
+    .to(frame, { rz: 0, duration: t.back, ease: 'back.out(1.6)' }, 0.2)
+    .to(action, { lookDrawer: 0, duration: 0.3, ease: 'power2.inOut' }, 0.34)
+    .to(action.drawers, { [name]: 0, duration: 0.2, ease: 'power3.in' }, 0.5)
+    .to(action, { squash: -0.14, duration: 0.07, ease: 'power2.out' }, 0.68)
+    .to(action, { squash: 0, duration: 0.3, ease: 'power2.out' }, 0.75)
+    .call(context.onHandoff, undefined, 0.4)
+    .to([action.left, action.right], { panel: 1, duration: 0.34, ease: 'power2.out' }, 0.42)
+}
+
 /** No performance: the panel arrives in place and the mascot simply holds it. */
 export function buildReducedPresentation(context: PresentationContext): Timeline {
   const { engine, frame, timing: t, target } = context
@@ -301,7 +334,7 @@ export function buildDismissal(stage: Stage, frame: PanelFrame, type: ArtifactTy
   const tl = gsap.timeline()
   const { engine, lens } = stage
   if (!engine || !lens || reduced) {
-    return tl.to(frame, { opacity: 0, scale: 0.985, held: 0, duration: 0.18, ease: 'power1.in' })
+    return tl.to(frame, { opacity: 0, scale: 0.985, held: 0, duration: 0.12, ease: 'power1.in' })
   }
   const { action } = engine
   const name = DRAWER_FOR[type]

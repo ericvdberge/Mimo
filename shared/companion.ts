@@ -1,4 +1,5 @@
 import type { Artifact, ReviewComment } from './artifact'
+import type { DeskInfo } from './desk'
 import type { MascotState } from './mascot'
 import type { Ending, OutgoingComment, Walk, WalkPart } from './review'
 
@@ -70,6 +71,8 @@ export interface CompanionStatus {
   companion: 'claude' | 'demo'
   /** The projects it can work in. The first one is where it starts. */
   projects: ProjectInfo[]
+  /** The jobs that have a Mimo of their own. */
+  desks: DeskInfo[]
   /** Whether speech is installed on this machine. */
   voice: boolean
   /** Whether it can recognize hands. */

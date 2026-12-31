@@ -44,10 +44,26 @@ Then switch on the microphone and say what you need. Mimo starts on `.playground
 At the top right you see which project Mimo works in. Press the name to switch, or choose **Open a folder** to add one from your machine. You can paste a path there too.
 
 - Every project has its own conversation, its own drawers and its own running app, so you can go back and carry on. Reloading the page starts new conversations, except where you are going through a review.
-- Mimo does one thing at a time. To have it work on two projects at once, open a second tab and choose the other project there. Keep the microphone on in only one of them, or both will hear you.
+- Mimo does one thing at a time in your folder. For more at once, [give other Mimos a job](#several-mimos-at-once).
 - Taking a project off the list changes nothing in its folder. The list is in `.data/projects.json`.
 
 The practice project is always on the list. To put another folder in its place, set `NUXT_COMPANION_PROJECT` in `.env`.
+
+### Several Mimos at once
+
+Point at the small faces at the top of the page and press **+** to give a new Mimo a job. Each has its own colour, conversation and drawers, and they all work at the same time. There are five at most.
+
+- Green works in your own folder, as before. Every other Mimo works in a copy of the project, so nobody is in anyone’s way. A copy is a git worktree in `~/.mimo`, on a branch that starts with `mimo/`. It starts at your last commit: what you did not commit yet is not in it.
+- The faces show how it goes: red is waiting for you, violet has something to look at, green is done. Press a face to go to that Mimo. The square next to them shows all of them, and what you type there is a job for a new one.
+- If another Mimo needs your permission, a card asks for it. You can answer without going there.
+- **Take over** puts the work of a copy in your folder, next to your own changes and not committed. If someone else changed the same files, you see that first. If it is about the same lines, nothing is taken over, and Mimo can put the two versions together in its copy.
+- **End job** throws the copy and its branch away. If there is work in it that you did not take over, it asks first.
+- Jobs are still there after a reload or a restart. They go on for half an hour when the page is closed.
+- A copy borrows the packages in `node_modules`. If a project needs more, such as an `.env` file or an install of its own, put the command for it in `atelier.json`: `{ "setup": "npm ci" }`.
+- Every copy has its own running app, and its own window for your test environment, so you log in there again.
+- Every Mimo uses Claude by itself, so three at work use it up three times as fast.
+
+This needs Git 2.38 or later, and a project with at least one commit.
 
 ### Other ways to run it
 
@@ -69,6 +85,7 @@ For a production build: `npm run build`, then `npm run preview`. Type checking: 
 - Markdown in a diff opens as a page. The button above it switches between the page and the changed lines.
 - Click a line number in the diff to leave a comment. Mimo takes them one by one, also the ones you add while it is busy.
 - Put a panel away and it goes back into its drawer. **Drawers**, bottom left, lists what is in there and takes it out again. Pictures and films live in the top one, changes, tests and reviews in the middle, the running app and the notes at the bottom.
+- Press **+** between the faces at the top to [have several work at once](#several-mimos-at-once). A request with *push* in it makes that Mimo ask you something. Samples have no copy, so there is nothing to take over.
 - Tap Mimo.
 
 ## How it fits together
@@ -79,6 +96,7 @@ components/                 the small shared controls, and per part:
   mascot/                   scene, model, animator, controller
   artifacts/                presentation layer, glass panel, one component per artifact type
   gestures/                 the hands on the page, and the small mirror
+  desks/                    several Mimos: the faces at the top, all of them together, a new job, taking work over
   workspace/                header, projects, input, caption, drawers, settings, demo controls
 composables/                the language and workspace store, and per part its use* files, its stores and what they need:
   mascot/                   look, motion, rig, poses, IK, springs, props, animation engine (plain Three.js)
@@ -87,12 +105,14 @@ composables/                the language and workspace store, and per part its u
   companion/                the conversation, with Claude and the sample data behind it, projects, microphone and speaker
 shared/                     what page and server both use: types, phrases, diffs, voice settings
 server/
-  api/                      status, conversation, questions, projects, reviews, speech and media
+  api/                      status, conversation, questions, projects, jobs, reviews, speech and media
   agents/                   running Claude: the request, the job, what Mimo is told and may do
+  orchestrator/             the jobs with a Mimo of their own, and their copies of the project
   tools/                    what Mimo can do, one file per tool
   utils/                    the projects, dividing changes into parts, GitHub, the browser and the window you share, the voice models
-tests/                      the diffs, dividing them into parts, gestures, commands that never end, letting Mimo do everything, whose voice it is, and the agent and its tools
+tests/                      the diffs, dividing them into parts, gestures, commands that never end, letting Mimo do everything, whose voice it is, copies and taking them over, and the agent and its tools
 playground/                 the practice project, copied to .playground by the setup
+public/mimo/                every Mimo in every colour, for where it is small
 public/demo/                sample media, and the small app inside the live preview
 ```
 

@@ -1,4 +1,5 @@
 import { MascotEngine } from './MascotEngine'
+import { COATS } from './look'
 import { MASCOT_MOTION } from './motion'
 import type { MascotRig } from './rig'
 
@@ -9,6 +10,7 @@ import type { MascotRig } from './rig'
 export function useMascotAnimation(rig: MascotRig) {
   const mascot = useMascotStore()
   const stage = useStage()
+  const workspace = useWorkspaceStore()
   const config = { ...MASCOT_MOTION, tempo: mascot.tempo }
   const engine = new MascotEngine(rig, config)
 
@@ -16,6 +18,7 @@ export function useMascotAnimation(rig: MascotRig) {
   watch(() => mascot.reducedMotion, (reduced) => { engine.motion = reduced ? 0.12 : 1 }, { immediate: true })
   watch(() => mascot.requestId, () => engine.setState(mascot.state))
   engine.setState(mascot.state)
+  watch(() => workspace.desk.color, color => engine.arrive(COATS[color]), { immediate: true })
 
   stage.engine = engine
   onScopeDispose(() => {

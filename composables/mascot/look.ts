@@ -1,4 +1,5 @@
 import type { ArtifactType } from '#shared/artifact'
+import type { Color } from '#shared/desk'
 
 export const DRAWERS = ['top', 'middle', 'bottom'] as const
 export type DrawerName = (typeof DRAWERS)[number]
@@ -16,6 +17,15 @@ export const DRAWER_FOR: Record<ArtifactType, DrawerName> = {
   'parts': 'bottom',
 }
 
+/** The paint of every Mimo, and the background of its face when it is small. */
+export const COATS: Record<Color, { paint: string; front: string; face: string }> = {
+  green: { paint: '#8ea596', front: '#9fb4a5', face: '#b9cfbf' },
+  pink: { paint: '#c79189', front: '#d3a29a', face: '#eec2ba' },
+  blue: { paint: '#7f9dbd', front: '#93aecb', face: '#b0c7df' },
+  yellow: { paint: '#cfae62', front: '#dabd78', face: '#eed391' },
+  purple: { paint: '#9a8cc6', front: '#ab9ed3', face: '#c9bdec' },
+}
+
 /**
  * Proportions and colours of Mimo, in one place so the character can be tuned
  * without touching the code that builds it.
@@ -25,8 +35,7 @@ export const DRAWER_FOR: Record<ArtifactType, DrawerName> = {
  */
 export const MASCOT_LOOK = {
   color: {
-    paint: '#8ea596',
-    front: '#9fb4a5',
+    ...COATS.green,
     chip: '#dcd9cf',
     metal: '#c9c5bf',
     brass: '#c7a062',
