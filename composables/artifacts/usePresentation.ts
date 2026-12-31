@@ -1,7 +1,7 @@
 import { gsap } from 'gsap'
 import type { Artifact } from '#shared/artifact'
 import { PRESENTATION_TIMING, SHOW_PACE } from '~/composables/mascot/motion'
-import { buildDismissal, buildPresentation, buildReducedPresentation, resetAction } from './choreography'
+import { buildDismissal, buildPresentation, buildReducedPresentation, buildReturn, resetAction } from './choreography'
 import { layoutStage, type Rect, type StageLayout } from './layout'
 
 interface Show {
@@ -134,7 +134,7 @@ export function usePresentation() {
 
   /**
    * The signature move. Resolves when the panel is open and in the mascot's hands.
-   * The performance is for something new. What you ask for yourself is there at once: that is `quick`.
+   * The performance is for something new. What was in a drawer already comes out of it by itself: that is `quick`.
    */
   async function present(artifact: Artifact, quick = false) {
     quick ||= still()
@@ -191,8 +191,8 @@ export function usePresentation() {
         resolve()
       }
       engine.setProp(quick ? null : artifact)
-      const timeline = quick ? buildReducedPresentation(context) : buildPresentation(artifact.type, context)
-      timeline.timeScale(quick ? 1 : mascot.tempo * SHOW_PACE)
+      const timeline = still() ? buildReducedPresentation(context) : quick ? buildReturn(artifact.type, context) : buildPresentation(artifact.type, context)
+      timeline.timeScale(quick ? mascot.tempo : mascot.tempo * SHOW_PACE)
       timeline.eventCallback('onComplete', () => {
         panel.phase = 'open'
         engine.setProp(null)

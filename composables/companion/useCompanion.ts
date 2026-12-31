@@ -15,6 +15,10 @@ import { createDesk, type Desk, MINE } from '~/composables/useWorkspaceStore'
 /** Answers whatever is about sample content, also while a real companion is connected. */
 const samples: CompanionBackend = createMockCompanion()
 let ears: Ears = createSampleEars()
+/** Counts how often you went to another Mimo, so that only the last one goes on. */
+let visits = 0
+/** The Mimo that is on its way to you and has shown nothing yet. */
+let arriving: Desk | null = null
 /** One conversation per project, so you can go back and carry on where you were. */
 const conversations = new Map<string, CompanionBackend>()
 const speaker = import.meta.client ? new Speaker() : null
@@ -184,11 +188,14 @@ export function useCompanion() {
   async function goTo(id: string) {
     const desk = workspace.desks.find(desk => desk.id === id)
     if (!desk || workspace.isHere(desk)) return
+    const visit = ++visits
     const same = desk === workspace.desk
     if (!workspace.overview) lookAway()
     workspace.popover = null
     if (!same) {
-      workspace.desk.left = artifacts.heldId ?? artifacts.panels.at(-1)?.id
+      // Gone again before it showed anything: what it had for you last time still stands.
+      if (arriving !== workspace.desk) workspace.desk.left = artifacts.heldId ?? artifacts.panels.findLast(({ phase }) => phase !== 'leaving')?.id
+      arriving = desk
       void clearStage()
       workspace.deskId = id
       workspace.overview = false
@@ -198,6 +205,11 @@ export function useCompanion() {
     workspace.overview = false
     if (desk.busy) setState(desk.pose)
     else rest()
+
+    // First you see who it is, and then what it has for you.
+    if (!same && !mascot.reducedMotion) await new Promise(resolve => setTimeout(resolve, 380 / mascot.tempo))
+    if (visit !== visits || !workspace.isHere(desk)) return
+    arriving = null
 
     const { news } = desk
     desk.news = null
@@ -212,7 +224,9 @@ export function useCompanion() {
       }
       if (event.type === 'walk' || index === shows.length - 1) await dispatch(event, desk, true)
     }
-    if (!shows.length && desk.left && artifacts.byId.has(desk.left)) await present(artifacts.byId.get(desk.left)!, true)
+    const left = desk.left && artifacts.byId.get(desk.left)
+    desk.left = undefined
+    if (!shows.length && left) await present(left, true)
     if (workspace.isHere(desk) && !desk.busy && news === 'done' && !artifacts.heldId) setState('SUCCESS')
   }
 

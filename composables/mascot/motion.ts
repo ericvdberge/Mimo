@@ -23,7 +23,7 @@ export const MASCOT_MOTION: MascotMotionConfig = {
     hands: { frequency: 2.6, damping: 0.62 },
     head: { frequency: 2.1, damping: 0.66 },
     body: { frequency: 1.9, damping: 0.74 },
-    place: { frequency: 1.9, damping: 0.86 },
+    place: { frequency: 1.4, damping: 0.86 },
   },
 }
 
@@ -38,11 +38,12 @@ export const PRESENTATION_TIMING = {
   offer: 0.42,
   expand: 0.85,
   dismiss: 0.46,
-  relayout: 0.4,
+  relayout: 0.5,
+  back: 0.55,
   reduced: 0.2,
 }
 
 /** How much faster than those beats the performance is played. They are easier to tune against each other at full length. */
-export const SHOW_PACE = 2.4
+export const SHOW_PACE = 1.6
 
 export type PresentationTiming = typeof PRESENTATION_TIMING

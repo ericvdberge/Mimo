@@ -37,15 +37,16 @@ function onLeave(event: PointerEvent) { if (event.pointerType !== 'touch') fold(
 function onFocus(event: FocusEvent) { if ((event.target as HTMLElement).matches(':focus-visible')) unfold() }
 function onBlur(event: FocusEvent) { if (!bar.value?.contains(event.relatedTarget as Node | null)) fold() }
 function onPress(event: MouseEvent) {
-  if (open.value) return
+  if (open.value || (event as PointerEvent).pointerType !== 'touch') return
   event.stopPropagation()
   event.preventDefault()
   unfold()
 }
 function onOutside(event: PointerEvent) { if (open.value && !bar.value?.contains(event.target as Node)) fold() }
 
-function choose(desk: Desk) {
-  fold()
+function choose(desk: Desk, event: MouseEvent) {
+  // A mouse is still there, and may be on its way to the next one.
+  if ((event as PointerEvent).pointerType !== 'mouse') fold()
   void goTo(desk.id)
 }
 
@@ -77,7 +78,7 @@ onBeforeUnmount(() => {
       :class="{ 'is-asking': moodOf(desk) === 'asks', 'is-here': workspace.isHere(desk) }"
       :aria-label="`${nameOf(desk)}: ${titleFor(desk)}. ${phrases.moods[moodOf(desk)]}`"
       :aria-current="workspace.isHere(desk) || undefined"
-      @click="choose(desk)"
+      @click="choose(desk, $event)"
       @pointerenter="pointed = desk.id"
       @focus="pointed = desk.id"
     >
